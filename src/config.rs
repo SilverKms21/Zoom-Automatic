@@ -8,7 +8,7 @@ pub struct UiConfig {
     pub dark_mode: bool,
     pub accent_index: i32,
     pub ui_scale_index: i32, // 0=90%, 1=100%, 2=110%, 3=120%
-    pub start_on_configure: bool,
+    pub show_welcome_on_startup: bool,
     pub show_guide_default: bool,
 }
 
@@ -19,7 +19,7 @@ impl Default for UiConfig {
             dark_mode: true,
             accent_index: 0,
             ui_scale_index: 1,
-            start_on_configure: false,
+            show_welcome_on_startup: true,
             show_guide_default: false,
         }
     }
@@ -71,7 +71,8 @@ impl UiConfig {
                             cfg.ui_scale_index = n.clamp(0, 3);
                         }
                     }
-                    "start_on_configure" => cfg.start_on_configure = v == "true",
+                    "show_welcome_on_startup" => cfg.show_welcome_on_startup = v == "true",
+                    "start_on_configure" => cfg.show_welcome_on_startup = v != "true",
                     "show_guide_default" => cfg.show_guide_default = v == "true",
                     _ => {}
                 }
@@ -88,12 +89,12 @@ impl UiConfig {
             let _ = fs::create_dir_all(parent);
         }
         let body = format!(
-            "lang={}\ndark_mode={}\naccent_index={}\nui_scale_index={}\nstart_on_configure={}\nshow_guide_default={}\n",
+            "lang={}\ndark_mode={}\naccent_index={}\nui_scale_index={}\nshow_welcome_on_startup={}\nshow_guide_default={}\n",
             self.lang,
             self.dark_mode,
             self.accent_index,
             self.ui_scale_index,
-            self.start_on_configure,
+            self.show_welcome_on_startup,
             self.show_guide_default
         );
         let _ = fs::write(path, body);

@@ -1,0 +1,334 @@
+import {
+    Theme,
+    AppLogoMark,
+    AppButton,
+    ToggleSwitch,
+    SegmentedControl,
+    LanguageCard,
+    ColorSwatch,
+    ScalePill
+} from "components.slint";
+import { I18n } from "i18n.slint";
+
+export component WelcomeWindow inherits Window {
+    title: I18n.welcome-window-title;
+    preferred-width: 700px;
+    preferred-height: 660px;
+    min-width: 640px;
+    min-height: 620px;
+    background: Theme.bg-window;
+
+    in-out property <int> ui-scale-index: 1;
+    in-out property <bool> show-welcome-on-startup: true;
+    in-out property <bool> show-guide-default: false;
+    in-out property <bool> opened-from-menu: false;
+
+    callback language-selected(int);
+    callback theme-changed(bool);
+    callback accent-changed(int);
+    callback scale-changed(int);
+    callback startup-pref-changed(bool);
+    callback guide-default-changed(bool);
+    callback reset-ui-prefs();
+    callback continue-clicked();
+
+    VerticalLayout {
+        padding: 22px;
+        spacing: 14px;
+
+        // Cabeçalho com logotipo próprio
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+
+            VerticalLayout {
+                alignment: center;
+                AppLogoMark {}
+            }
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: I18n.welcome-title;
+                    color: Theme.text-primary;
+                    font-size: 20px * Theme.ui-scale;
+                    font-weight: 700;
+                }
+                Text {
+                    text: I18n.welcome-subtitle;
+                    color: Theme.text-secondary;
+                    font-size: 12px * Theme.ui-scale;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // Idioma
+        VerticalLayout {
+            spacing: 6px;
+            Text {
+                text: I18n.qs-section-language;
+                color: Theme.text-muted;
+                font-size: 10.5px * Theme.ui-scale;
+                font-weight: 700;
+            }
+
+            HorizontalLayout {
+                spacing: 10px;
+                LanguageCard {
+                    horizontal-stretch: 1;
+                    code: "PT-BR";
+                    title: "Português";
+                    subtitle: "Brasil";
+                    selected: I18n.lang == 0;
+                    clicked => {
+                        I18n.lang = 0;
+                        root.language-selected(0);
+                    }
+                }
+                LanguageCard {
+                    horizontal-stretch: 1;
+                    code: "EN";
+                    title: "English";
+                    subtitle: "International";
+                    selected: I18n.lang == 1;
+                    clicked => {
+                        I18n.lang = 1;
+                        root.language-selected(1);
+                    }
+                }
+                LanguageCard {
+                    horizontal-stretch: 1;
+                    code: "ES";
+                    title: "Español";
+                    subtitle: "Internacional";
+                    selected: I18n.lang == 2;
+                    clicked => {
+                        I18n.lang = 2;
+                        root.language-selected(2);
+                    }
+                }
+            }
+        }
+
+        // Aparência
+        VerticalLayout {
+            spacing: 6px;
+            Text {
+                text: I18n.qs-section-appearance;
+                color: Theme.text-muted;
+                font-size: 10.5px * Theme.ui-scale;
+                font-weight: 700;
+            }
+
+            Rectangle {
+                background: Theme.bg-card;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: Theme.border;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: I18n.qs-theme-label;
+                            color: Theme.text-primary;
+                            font-size: 12.5px * Theme.ui-scale;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        SegmentedControl {
+                            width: 186px;
+                            option-a: I18n.sidebar-theme-dark;
+                            option-b: I18n.sidebar-theme-light;
+                            selected-index: Theme.dark-mode ? 0 : 1;
+                            changed(idx) => {
+                                Theme.dark-mode = (idx == 0);
+                                root.theme-changed(Theme.dark-mode);
+                            }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.divider; }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: I18n.qs-accent-label;
+                            color: Theme.text-primary;
+                            font-size: 12.5px * Theme.ui-scale;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            ColorSwatch {
+                                swatch-color: #2563EB;
+                                selected: Theme.accent-index == 0;
+                                clicked => { Theme.accent-index = 0; root.accent-changed(0); }
+                            }
+                            ColorSwatch {
+                                swatch-color: #0D9488;
+                                selected: Theme.accent-index == 1;
+                                clicked => { Theme.accent-index = 1; root.accent-changed(1); }
+                            }
+                            ColorSwatch {
+                                swatch-color: #7C3AED;
+                                selected: Theme.accent-index == 2;
+                                clicked => { Theme.accent-index = 2; root.accent-changed(2); }
+                            }
+                            ColorSwatch {
+                                swatch-color: #EA580C;
+                                selected: Theme.accent-index == 3;
+                                clicked => { Theme.accent-index = 3; root.accent-changed(3); }
+                            }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.divider; }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: I18n.qs-scale-label;
+                            color: Theme.text-primary;
+                            font-size: 12.5px * Theme.ui-scale;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            ScalePill {
+                                label: "90%";
+                                selected: root.ui-scale-index == 0;
+                                clicked => { root.ui-scale-index = 0; root.scale-changed(0); }
+                            }
+                            ScalePill {
+                                label: "100%";
+                                selected: root.ui-scale-index == 1;
+                                clicked => { root.ui-scale-index = 1; root.scale-changed(1); }
+                            }
+                            ScalePill {
+                                label: "110%";
+                                selected: root.ui-scale-index == 2;
+                                clicked => { root.ui-scale-index = 2; root.scale-changed(2); }
+                            }
+                            ScalePill {
+                                label: "120%";
+                                selected: root.ui-scale-index == 3;
+                                clicked => { root.ui-scale-index = 3; root.scale-changed(3); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Comportamento rápido
+        VerticalLayout {
+            spacing: 6px;
+            Text {
+                text: I18n.qs-section-behavior;
+                color: Theme.text-muted;
+                font-size: 10.5px * Theme.ui-scale;
+                font-weight: 700;
+            }
+
+            Rectangle {
+                background: Theme.bg-card;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: Theme.border;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        spacing: 12px;
+                        VerticalLayout {
+                            spacing: 2px;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: I18n.welcome-show-startup-title;
+                                color: Theme.text-primary;
+                                font-size: 12.5px * Theme.ui-scale;
+                                font-weight: 600;
+                            }
+                            Text {
+                                text: I18n.welcome-show-startup-desc;
+                                color: Theme.text-secondary;
+                                font-size: 10.5px * Theme.ui-scale;
+                                wrap: word-wrap;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            ToggleSwitch {
+                                checked <=> root.show-welcome-on-startup;
+                                toggled(v) => { root.startup-pref-changed(v); }
+                            }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.divider; }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        spacing: 12px;
+                        VerticalLayout {
+                            spacing: 2px;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: I18n.qs-guide-default-title;
+                                color: Theme.text-primary;
+                                font-size: 12.5px * Theme.ui-scale;
+                                font-weight: 600;
+                            }
+                            Text {
+                                text: I18n.qs-guide-default-desc;
+                                color: Theme.text-secondary;
+                                font-size: 10.5px * Theme.ui-scale;
+                                wrap: word-wrap;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            ToggleSwitch {
+                                checked <=> root.show-guide-default;
+                                toggled(v) => { root.guide-default-changed(v); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+
+        HorizontalLayout {
+            spacing: 10px;
+            AppButton {
+                width: 170px;
+                height: 38px;
+                label: I18n.qs-btn-reset;
+                clicked => { root.reset-ui-prefs(); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            AppButton {
+                width: 185px;
+                height: 38px;
+                primary: true;
+                label: root.opened-from-menu
+                    ? I18n.welcome-btn-done
+                    : (I18n.welcome-btn-start + " →");
+                clicked => { root.continue-clicked(); }
+            }
+        }
+    }
+}

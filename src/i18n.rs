@@ -1,3 +1,5 @@
+use crate::core::timeline_export::ExportFormat;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lang {
     PtBr,
@@ -22,11 +24,14 @@ impl Lang {
         }
     }
 
-    pub fn dialog_save_video(self) -> &'static str {
-        match self {
-            Self::PtBr => "Escolha onde salvar o vídeo final",
-            Self::En => "Choose where to save the final video",
-            Self::Es => "Elige dónde guardar el video final",
+    pub fn dialog_save_output(self, format: ExportFormat) -> &'static str {
+        match (self, format) {
+            (Self::PtBr, ExportFormat::Mp4) => "Escolha onde salvar o vídeo final",
+            (Self::En, ExportFormat::Mp4) => "Choose where to save the final video",
+            (Self::Es, ExportFormat::Mp4) => "Elige dónde guardar el video final",
+            (Self::PtBr, _) => "Escolha onde salvar a timeline",
+            (Self::En, _) => "Choose where to save the timeline",
+            (Self::Es, _) => "Elige dónde guardar la línea de tiempo",
         }
     }
 
@@ -38,11 +43,20 @@ impl Lang {
         }
     }
 
-    pub fn filter_mp4(self) -> &'static str {
-        match self {
-            Self::PtBr => "Vídeo MP4",
-            Self::En => "MP4 Video",
-            Self::Es => "Video MP4",
+    pub fn filter_output(self, format: ExportFormat) -> &'static str {
+        match (self, format) {
+            (Self::PtBr, ExportFormat::Mp4) => "Vídeo MP4",
+            (Self::En, ExportFormat::Mp4) => "MP4 Video",
+            (Self::Es, ExportFormat::Mp4) => "Video MP4",
+            (Self::PtBr, ExportFormat::Fcpxml) => "Timeline FCPXML",
+            (Self::En, ExportFormat::Fcpxml) => "FCPXML Timeline",
+            (Self::Es, ExportFormat::Fcpxml) => "Línea de tiempo FCPXML",
+            (Self::PtBr, ExportFormat::Xml) => "Timeline XML (XMEML)",
+            (Self::En, ExportFormat::Xml) => "XML Timeline (XMEML)",
+            (Self::Es, ExportFormat::Xml) => "Línea de tiempo XML (XMEML)",
+            (Self::PtBr, ExportFormat::Otio) => "Timeline OpenTimelineIO",
+            (Self::En, ExportFormat::Otio) => "OpenTimelineIO Timeline",
+            (Self::Es, ExportFormat::Otio) => "Línea de tiempo OpenTimelineIO",
         }
     }
 
@@ -72,9 +86,9 @@ impl Lang {
 
     pub fn status_invalid_output(self) -> &'static str {
         match self {
-            Self::PtBr => "Defina onde salvar o vídeo final.",
-            Self::En => "Choose a destination path for the final video.",
-            Self::Es => "Define dónde guardar el video final.",
+            Self::PtBr => "Defina onde salvar o arquivo final.",
+            Self::En => "Choose a destination path for the output file.",
+            Self::Es => "Define dónde guardar el archivo final.",
         }
     }
 
@@ -118,11 +132,27 @@ impl Lang {
         }
     }
 
+    pub fn status_exporting_timeline(self) -> &'static str {
+        match self {
+            Self::PtBr => "Gerando arquivo de timeline...",
+            Self::En => "Generating timeline file...",
+            Self::Es => "Generando archivo de línea de tiempo...",
+        }
+    }
+
     pub fn status_done(self) -> &'static str {
         match self {
             Self::PtBr => "Concluído! Vídeo exportado com sucesso.",
             Self::En => "Done! Video exported successfully.",
             Self::Es => "¡Listo! Video exportado correctamente.",
+        }
+    }
+
+    pub fn status_done_timeline(self) -> &'static str {
+        match self {
+            Self::PtBr => "Concluído! Timeline exportada com sucesso.",
+            Self::En => "Done! Timeline exported successfully.",
+            Self::Es => "¡Listo! Línea de tiempo exportada correctamente.",
         }
     }
 

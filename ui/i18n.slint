@@ -2,9 +2,29 @@ export global I18n {
     // 0 = Português (BR), 1 = English, 2 = Español
     in-out property <int> lang: 0;
 
+    // Barra de menu
+    out property <string> menu-tasks:
+        lang == 1 ? "Tasks" : lang == 2 ? "Tareas" : "Tarefas";
+    out property <string> menu-windows:
+        lang == 1 ? "Windows" : lang == 2 ? "Ventanas" : "Janelas";
+    out property <string> menu-open-video:
+        lang == 1 ? "Open original video..." : lang == 2 ? "Abrir video original..." : "Abrir vídeo original...";
+    out property <string> menu-save-output:
+        lang == 1 ? "Choose save location..." : lang == 2 ? "Elegir destino..." : "Escolher destino...";
+    out property <string> menu-export-now:
+        lang == 1 ? "Export now" : lang == 2 ? "Exportar ahora" : "Exportar agora";
+    out property <string> menu-recalc-preview:
+        lang == 1 ? "Recalculate preview (30s)" : lang == 2 ? "Recalcular vista previa (30s)" : "Recalcular prévia (30s)";
+    out property <string> menu-toggle-guide:
+        lang == 1 ? "Show crop guide" : lang == 2 ? "Mostrar guía de recorte" : "Mostrar guia de corte";
+    out property <string> menu-toggle-theme:
+        lang == 1 ? "Toggle light/dark theme" : lang == 2 ? "Alternar tema claro/oscuro" : "Alternar tema claro/escuro";
+    out property <string> menu-quit:
+        lang == 1 ? "Quit" : lang == 2 ? "Salir" : "Sair";
+    out property <string> menu-welcome:
+        lang == 1 ? "Welcome..." : lang == 2 ? "Bienvenida..." : "Boas-vindas...";
+
     // Navegação lateral
-    out property <string> nav-quick-start:
-        lang == 1 ? "Quick Start" : lang == 2 ? "Inicio Rápido" : "Início Rápido";
     out property <string> nav-configure:
         lang == 1 ? "Configure" : lang == 2 ? "Configurar" : "Configurar";
     out property <string> nav-preview:
@@ -16,13 +36,15 @@ export global I18n {
     out property <string> sidebar-theme-light:
         lang == 1 ? "Light" : lang == 2 ? "Claro" : "Claro";
 
-    // Aba Início Rápido
-    out property <string> qs-title:
-        lang == 1 ? "Quick Start" : lang == 2 ? "Inicio Rápido" : "Início Rápido";
-    out property <string> qs-subtitle:
-        lang == 1 ? "Choose your language and customize quick interface options."
-        : lang == 2 ? "Elige tu idioma y ajusta las opciones rápidas de la interfaz."
-        : "Escolha seu idioma e personalize as opções rápidas da interface.";
+    // Janela de Boas-vindas
+    out property <string> welcome-window-title:
+        lang == 1 ? "Welcome — Zoom Automatic" : lang == 2 ? "Bienvenida — Zoom Automatic" : "Boas-vindas — Zoom Automatic";
+    out property <string> welcome-title:
+        lang == 1 ? "Welcome to Zoom Automatic" : lang == 2 ? "Bienvenido a Zoom Automatic" : "Bem-vindo ao Zoom Automatic";
+    out property <string> welcome-subtitle:
+        lang == 1 ? "Choose your language and customize quick preferences before getting started."
+        : lang == 2 ? "Elige tu idioma y ajusta las preferencias rápidas antes de empezar."
+        : "Escolha seu idioma e personalize as opções rápidas antes de começar.";
     out property <string> qs-section-language:
         lang == 1 ? "LANGUAGE" : lang == 2 ? "IDIOMA" : "IDIOMA";
     out property <string> qs-section-appearance:
@@ -35,12 +57,12 @@ export global I18n {
         lang == 1 ? "Accent Color" : lang == 2 ? "Color de acento" : "Cor de Destaque";
     out property <string> qs-scale-label:
         lang == 1 ? "Interface Scale" : lang == 2 ? "Escala de la interfaz" : "Escala da Interface";
-    out property <string> qs-start-configure-title:
-        lang == 1 ? "Open directly on Configure" : lang == 2 ? "Abrir directamente en Configurar" : "Abrir direto em Configurar";
-    out property <string> qs-start-configure-desc:
-        lang == 1 ? "Skip Quick Start on future launches"
-        : lang == 2 ? "Omitir Inicio Rápido en próximos inicios"
-        : "Pular o Início Rápido nas próximas aberturas";
+    out property <string> welcome-show-startup-title:
+        lang == 1 ? "Show Welcome on startup" : lang == 2 ? "Mostrar bienvenida al iniciar" : "Mostrar boas-vindas ao iniciar";
+    out property <string> welcome-show-startup-desc:
+        lang == 1 ? "When off, opens straight to Configure (reopen via Windows → Welcome)"
+        : lang == 2 ? "Al desactivarlo, abre directo en Configurar (reabre en Ventanas → Bienvenida)"
+        : "Quando desativado, abre direto em Configurar (reabra em Janelas → Boas-vindas)";
     out property <string> qs-guide-default-title:
         lang == 1 ? "Show crop guide by default" : lang == 2 ? "Mostrar guía de recorte por defecto" : "Ativar guia de corte por padrão";
     out property <string> qs-guide-default-desc:
@@ -49,16 +71,18 @@ export global I18n {
         : "Exibe a moldura e a mira do rosto na Pré-visualização";
     out property <string> qs-btn-reset:
         lang == 1 ? "Reset Defaults" : lang == 2 ? "Restablecer" : "Restaurar Padrão";
-    out property <string> qs-btn-continue:
-        lang == 1 ? "Go to Configure" : lang == 2 ? "Ir a Configurar" : "Ir para Configurar";
+    out property <string> welcome-btn-start:
+        lang == 1 ? "Get Started" : lang == 2 ? "Empezar" : "Começar";
+    out property <string> welcome-btn-done:
+        lang == 1 ? "Done" : lang == 2 ? "Listo" : "Concluir";
 
     // Aba Configurar
     out property <string> cfg-title:
         lang == 1 ? "Configure & Export" : lang == 2 ? "Configurar y Exportar" : "Configurar e Exportar";
     out property <string> cfg-subtitle:
-        lang == 1 ? "Select your video files, adjust zoom motion, and render in H.264."
-        : lang == 2 ? "Selecciona tus archivos, ajusta el movimiento y exporta en H.264."
-        : "Selecione os arquivos, ajuste o movimento de zoom e exporte em H.264.";
+        lang == 1 ? "Select your files, adjust zoom motion, and export as MP4, FCPXML, XML, or OTIO."
+        : lang == 2 ? "Selecciona tus archivos, ajusta el zoom y exporta en MP4, FCPXML, XML u OTIO."
+        : "Selecione os arquivos, ajuste o zoom e exporte em MP4, FCPXML, XML ou OTIO.";
     out property <string> cfg-section-files:
         lang == 1 ? "FILES" : lang == 2 ? "ARCHIVOS" : "ARQUIVOS";
     out property <string> cfg-input-label:
@@ -85,6 +109,8 @@ export global I18n {
         lang == 1 ? "Auto-center on speaker face (Face Lock)"
         : lang == 2 ? "Centrar automáticamente en el rostro (Face Lock)"
         : "Centralizar no rosto automaticamente (Face Lock)";
+    out property <string> cfg-format-label:
+        lang == 1 ? "Export Format" : lang == 2 ? "Formato de exportación" : "Formato de Exportação";
     out property <string> cfg-fullvideo-label:
         lang == 1 ? "Export full video" : lang == 2 ? "Exportar video completo" : "Exportar vídeo completo";
     out property <string> cfg-fullvideo-desc:
@@ -97,6 +123,8 @@ export global I18n {
         lang == 1 ? "Export Full Video" : lang == 2 ? "Exportar video completo" : "Exportar Vídeo Completo";
     out property <string> cfg-btn-export-clip:
         lang == 1 ? "Export Clip (30s)" : lang == 2 ? "Exportar clip (30s)" : "Exportar Trecho (30s)";
+    out property <string> cfg-btn-export-prefix:
+        lang == 1 ? "Export" : lang == 2 ? "Exportar" : "Exportar";
     out property <string> cfg-btn-exporting:
         lang == 1 ? "Processing..." : lang == 2 ? "Procesando..." : "Processando...";
 

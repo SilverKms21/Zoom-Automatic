@@ -474,6 +474,36 @@ export component ScalePill inherits Rectangle {
     }
 }
 
+export component FormatPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    callback clicked();
+
+    width: 68px;
+    height: 30px;
+    border-radius: 7px;
+    background: root.selected
+        ? Theme.accent
+        : (touch.has-hover ? Theme.bg-control-hover : Theme.bg-control);
+    border-width: root.selected ? 0px : 1px;
+    border-color: Theme.border;
+    animate background { duration: 110ms; }
+
+    Text {
+        text: root.label;
+        color: root.selected ? #FFFFFF : Theme.text-secondary;
+        font-size: 11px;
+        font-weight: root.selected ? 700 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 export component AppProgressBar inherits Rectangle {
     in property <float> progress: 0.0;
 
@@ -549,5 +579,89 @@ export component CutTimeline inherits Rectangle {
                 root.seek(max(0.0, min(1.0, (self.mouse-x - 10px) / max(1px, self.width - 20px))));
             }
         }
+    }
+}
+
+export component MenuBarButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    width: 96px;
+    height: 26px;
+    border-radius: 6px;
+    background: root.active
+        ? Theme.accent-soft
+        : (touch.has-hover ? Theme.bg-control : transparent);
+
+    animate background { duration: 90ms; }
+
+    Text {
+        text: root.label;
+        color: root.active ? Theme.accent : Theme.text-primary;
+        font-size: 12px * Theme.ui-scale;
+        font-weight: root.active ? 700 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component DropdownItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> show-check: false;
+    in property <bool> checked: false;
+    in property <bool> is-enabled: true;
+    in property <bool> danger: false;
+    callback clicked();
+
+    preferred-width: item-layout.preferred-width;
+    min-width: item-layout.preferred-width;
+    height: max(30px, 32px * Theme.ui-scale);
+    border-radius: 6px;
+    background: (touch.has-hover && root.is-enabled)
+        ? Theme.accent-soft
+        : transparent;
+
+    item-layout := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 14px;
+        spacing: 8px;
+
+        if (root.show-check) : VerticalLayout {
+            width: 12px;
+            alignment: center;
+            Rectangle {
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: root.checked ? Theme.accent : transparent;
+                border-width: root.checked ? 0px : 1px;
+                border-color: Theme.text-muted;
+            }
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            color: !root.is-enabled
+                ? Theme.text-muted
+                : (root.danger && touch.has-hover ? Theme.red : Theme.text-primary);
+            font-size: 12px * Theme.ui-scale;
+            font-weight: (root.show-check && root.checked) ? 700 : 500;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.is-enabled;
+        mouse-cursor: root.is-enabled ? pointer : default;
+        clicked => { root.clicked(); }
     }
 }

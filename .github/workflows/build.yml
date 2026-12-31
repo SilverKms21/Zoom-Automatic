@@ -1,0 +1,161 @@
+name: Build Linux (AppImage & Debian)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Baixar código-fonte
+        uses: actions/checkout@v4
+
+      - name: Definir versão do pacote
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION=$(grep -m1 '^version =' Cargo.toml | sed -E 's/^version = "([^"]+)".*/\1/')
+          fi
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          echo "Versão detectada: ${VERSION}"
+
+      - name: Instalar dependências de sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            curl \
+            desktop-file-utils \
+            dpkg \
+            ffmpeg \
+            libfontconfig1-dev \
+            libxkbcommon-dev \
+            libwayland-dev \
+            libx11-dev \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libdbus-1-dev \
+            libgtk-3-dev \
+            libgl1-mesa-dev \
+            libegl1-mesa-dev
+
+      - name: Configurar Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache do Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Compilar binário release
+        run: cargo build --release --locked || cargo build --release
+
+      - name: Preparar recursos compartilhados (.desktop, ícone e pasta dist)
+        run: |
+          mkdir -p dist assets
+
+          cat << 'EOF' > assets/zoom-automatic.desktop
+          [Desktop Entry]
+          Type=Application
+          Name=Zoom Automatic
+          Comment=Automated dynamic camera zooms based on speech pauses
+          Exec=zoom-automatic
+          Icon=zoom-automatic
+          Terminal=false
+          Categories=AudioVideo;Video;
+          EOF
+
+          cat << 'EOF' > assets/zoom-automatic.svg
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+            <rect width="128" height="128" rx="28" fill="#1C1C1E"/>
+            <rect x="24" y="34" width="80" height="60" rx="12" fill="none" stroke="#0A84FF" stroke-width="8"/>
+            <circle cx="64" cy="64" r="14" fill="none" stroke="#30D158" stroke-width="7"/>
+            <path d="M24 52V34h18M104 52V34H86M24 76v18h18M104 76v18H86" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
+          </svg>
+          EOF
+
+          desktop-file-validate assets/zoom-automatic.desktop
+
+      - name: Gerar pacote Debian (.deb)
+        run: |
+          rm -rf deb_pkg
+          mkdir -p \
+            deb_pkg/DEBIAN \
+            deb_pkg/usr/bin \
+            deb_pkg/usr/share/applications \
+            deb_pkg/usr/share/icons/hicolor/scalable/apps
+
+          install -m 0755 target/release/zoom-automatic deb_pkg/usr/bin/zoom-automatic
+          install -m 0644 assets/zoom-automatic.desktop deb_pkg/usr/share/applications/zoom-automatic.desktop
+          install -m 0644 assets/zoom-automatic.svg deb_pkg/usr/share/icons/hicolor/scalable/apps/zoom-automatic.svg
+
+          cat << EOF > deb_pkg/DEBIAN/control
+          Package: zoom-automatic
+          Version: ${VERSION}
+          Section: video
+          Priority: optional
+          Architecture: amd64
+          Depends: ffmpeg, libc6, libgcc-s1, libstdc++6, libfontconfig1, libxkbcommon0, libx11-6, libxcb1, libwayland-client0, libdbus-1-3
+          Maintainer: oudim <oudim@users.noreply.github.com>
+          Description: Automated dynamic camera zooms based on speech pauses
+           Native Linux desktop utility built with Rust and Slint that automates
+           dynamic camera cuts (punch-in and smooth zoom) based on speech pauses
+           and keeps the speaker centered using facial detection.
+          EOF
+
+          chmod 0755 deb_pkg/DEBIAN
+          dpkg-deb --build --root-owner-group deb_pkg "dist/zoom-automatic_${VERSION}_amd64.deb"
+
+      - name: Gerar AppImage
+        run: |
+          rm -rf AppDir
+          mkdir -p \
+            AppDir/usr/bin \
+            AppDir/usr/share/applications \
+            AppDir/usr/share/icons/hicolor/scalable/apps
+
+          install -m 0755 target/release/zoom-automatic AppDir/usr/bin/zoom-automatic
+          install -m 0644 assets/zoom-automatic.desktop AppDir/zoom-automatic.desktop
+          install -m 0644 assets/zoom-automatic.desktop AppDir/usr/share/applications/zoom-automatic.desktop
+          install -m 0644 assets/zoom-automatic.svg AppDir/zoom-automatic.svg
+          install -m 0644 assets/zoom-automatic.svg AppDir/usr/share/icons/hicolor/scalable/apps/zoom-automatic.svg
+          ln -sf zoom-automatic.svg AppDir/.DirIcon
+
+          cat << 'EOF' > AppDir/AppRun
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          exec "${HERE}/usr/bin/zoom-automatic" "$@"
+          EOF
+          chmod 0755 AppDir/AppRun
+
+          curl -fsSL -o appimagetool-x86_64.AppImage \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x appimagetool-x86_64.AppImage
+
+          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool-x86_64.AppImage \
+            AppDir "dist/zoom-automatic-${VERSION}-x86_64.AppImage"
+
+      - name: Enviar artefatos do workflow
+        uses: actions/upload-artifact@v4
+        with:
+          name: zoom-automatic-linux-${{ env.VERSION }}
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+
+      - name: Publicar na Release do GitHub (apenas em tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.AppImage
+            dist/*.deb
+          generate_release_notes: true

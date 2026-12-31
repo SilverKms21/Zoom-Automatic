@@ -1,0 +1,543 @@
+import {
+    Theme,
+    MacButton,
+    MacToggle,
+    MacSegmentedControl,
+    MacStepper,
+    MacProgressBar,
+    MacTimeline
+} from "components.slint";
+
+export component AppWindow inherits Window {
+    title: "Zoom Automatic";
+    preferred-width: 640px;
+    preferred-height: 610px;
+    min-width: 620px;
+    min-height: 590px;
+    background: Theme.bg-window;
+
+    // Estado geral
+    in-out property <int> active-tab: 0;
+    in-out property <string> input-path: "";
+    in-out property <string> output-path: "";
+    in-out property <int> zoom-mode: 0; // 0 = punch, 1 = smooth
+    in-out property <string> zoom-scale-text: "1.22x";
+    in-out property <string> interval-text: "3.5s";
+    in-out property <bool> face-lock: true;
+    in-out property <bool> full-video: true;
+
+    // Estado da exportação
+    in-out property <string> status-text: "Selecione o vídeo original para começar.";
+    in-out property <bool> status-error: false;
+    in-out property <float> progress: 0.0;
+    in-out property <string> progress-text: "0%";
+    in-out property <bool> is-exporting: false;
+
+    // Estado da pré-visualização
+    in-out property <image> preview-image;
+    in-out property <bool> has-preview-image: false;
+    in-out property <string> preview-placeholder: "Selecione um vídeo na aba Configurar para pré-visualizar.";
+    in-out property <string> timecode-text: "00:00.0 / 00:00.0";
+    in-out property <string> zoom-badge-text: "1.00x • Plano Aberto";
+    in-out property <bool> zoom-badge-active: false;
+    in-out property <string> clip-badge-text: "Prévia 30s";
+    in-out property <string> preview-hint: "A prévia carrega os primeiros 30s em cache para reprodução instantânea.";
+    in-out property <bool> show-guide: false;
+    in-out property <bool> is-playing: false;
+    in-out property <bool> is-analyzing: false;
+    in-out property <float> timeline-progress: 0.0;
+    in-out property <[float]> timeline-markers;
+
+    // Callbacks para o backend Rust
+    callback tab-changed(int);
+    callback browse-input();
+    callback browse-output();
+    callback params-changed();
+    callback zoom-step(int);
+    callback interval-step(int);
+    callback start-export();
+
+    callback preview-toggle-play();
+    callback preview-prev-cut();
+    callback preview-next-cut();
+    callback preview-recalculate();
+    callback preview-seek(float);
+    callback guide-toggled(bool);
+
+    VerticalLayout {
+        // Barra superior estilo macOS
+        Rectangle {
+            height: 54px;
+            background: Theme.bg-toolbar;
+
+            HorizontalLayout {
+                padding-left: 18px;
+                padding-right: 18px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+
+                    HorizontalLayout {
+                        spacing: 7px;
+                        alignment: center;
+                        Rectangle { width: 11px; height: 11px; border-radius: 5.5px; background: #FF5F56; }
+                        Rectangle { width: 11px; height: 11px; border-radius: 5.5px; background: #FFBD2E; }
+                        Rectangle { width: 11px; height: 11px; border-radius: 5.5px; background: #27C93F; }
+                    }
+
+                    Text {
+                        text: "Zoom Automatic";
+                        color: Theme.text-primary;
+                        font-size: 14px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: center;
+                    MacSegmentedControl {
+                        width: 260px;
+                        option-a: "Configurar";
+                        option-b: "Pré-visualização";
+                        selected-index <=> root.active-tab;
+                        changed(idx) => { root.tab-changed(idx); }
+                    }
+                }
+            }
+        }
+
+        // Divisória da barra superior
+        Rectangle { height: 1px; background: Theme.border; }
+
+        // Área de conteúdo
+        Rectangle {
+            vertical-stretch: 1;
+            background: Theme.bg-window;
+
+            // ABA 0: CONFIGURAR
+            if (root.active-tab == 0) : VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+
+                // Seção Arquivos
+                VerticalLayout {
+                    spacing: 5px;
+                    Text {
+                        text: "ARQUIVOS";
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                        font-weight: 700;
+                    }
+
+                    Rectangle {
+                        background: Theme.bg-card;
+                        border-radius: 12px;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 12px;
+
+                            // Vídeo Original
+                            VerticalLayout {
+                                spacing: 5px;
+                                Text {
+                                    text: "Vídeo Original";
+                                    color: Theme.text-primary;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                }
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        height: 32px;
+                                        border-radius: 8px;
+                                        background: Theme.bg-control;
+                                        border-width: 1px;
+                                        border-color: Theme.border;
+                                        clip: true;
+
+                                        TextInput {
+                                            x: 10px;
+                                            width: parent.width - 20px;
+                                            height: parent.height;
+                                            text <=> root.input-path;
+                                            color: Theme.text-primary;
+                                            font-size: 12px;
+                                            single-line: true;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    MacButton {
+                                        width: 118px;
+                                        height: 32px;
+                                        label: "Escolher...";
+                                        is-enabled: !root.is-exporting;
+                                        clicked => { root.browse-input(); }
+                                    }
+                                }
+                            }
+
+                            // Onde Salvar
+                            VerticalLayout {
+                                spacing: 5px;
+                                Text {
+                                    text: "Onde Salvar";
+                                    color: Theme.text-primary;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                }
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        height: 32px;
+                                        border-radius: 8px;
+                                        background: Theme.bg-control;
+                                        border-width: 1px;
+                                        border-color: Theme.border;
+                                        clip: true;
+
+                                        TextInput {
+                                            x: 10px;
+                                            width: parent.width - 20px;
+                                            height: parent.height;
+                                            text <=> root.output-path;
+                                            color: Theme.text-primary;
+                                            font-size: 12px;
+                                            single-line: true;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    MacButton {
+                                        width: 118px;
+                                        height: 32px;
+                                        label: "Salvar como...";
+                                        is-enabled: !root.is-exporting;
+                                        clicked => { root.browse-output(); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Seção Ajustes de Câmera e Exportação
+                VerticalLayout {
+                    spacing: 5px;
+                    Text {
+                        text: "AJUSTES DE CÂMERA E EXPORTAÇÃO";
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                        font-weight: 700;
+                    }
+
+                    Rectangle {
+                        background: Theme.bg-card;
+                        border-radius: 12px;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 12px;
+
+                            HorizontalLayout {
+                                spacing: 12px;
+
+                                VerticalLayout {
+                                    horizontal-stretch: 2;
+                                    spacing: 5px;
+                                    Text {
+                                        text: "Estilo de Movimento";
+                                        color: Theme.text-primary;
+                                        font-size: 12px;
+                                    }
+                                    MacSegmentedControl {
+                                        option-a: "Corte Seco";
+                                        option-b: "Suave";
+                                        selected-index <=> root.zoom-mode;
+                                        changed(_) => { root.params-changed(); }
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 5px;
+                                    Text {
+                                        text: "Zoom";
+                                        color: Theme.text-primary;
+                                        font-size: 12px;
+                                    }
+                                    MacStepper {
+                                        value-text: root.zoom-scale-text;
+                                        decrement => { root.zoom-step(-1); }
+                                        increment => { root.zoom-step(1); }
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 5px;
+                                    Text {
+                                        text: "Intervalo";
+                                        color: Theme.text-primary;
+                                        font-size: 12px;
+                                    }
+                                    MacStepper {
+                                        value-text: root.interval-text;
+                                        decrement => { root.interval-step(-1); }
+                                        increment => { root.interval-step(1); }
+                                    }
+                                }
+                            }
+
+                            Rectangle { height: 1px; background: Theme.divider; }
+
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text {
+                                    text: "Centralizar no rosto automaticamente (Face Lock)";
+                                    color: Theme.text-primary;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                }
+                                MacToggle {
+                                    checked <=> root.face-lock;
+                                    toggled(_) => { root.params-changed(); }
+                                }
+                            }
+
+                            Rectangle { height: 1px; background: Theme.divider; }
+
+                            HorizontalLayout {
+                                alignment: space-between;
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    Text {
+                                        text: "Exportar vídeo completo";
+                                        color: Theme.text-primary;
+                                        font-size: 12px;
+                                    }
+                                    Text {
+                                        text: "Ativado: duração inteira • Desativado: apenas 30s";
+                                        color: Theme.text-secondary;
+                                        font-size: 11px;
+                                    }
+                                }
+                                MacToggle {
+                                    checked <=> root.full-video;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Progresso e botões
+                VerticalLayout {
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: root.status-text;
+                            color: root.status-error ? Theme.red : Theme.text-secondary;
+                            font-size: 12px;
+                        }
+                        Text {
+                            text: root.progress-text;
+                            color: Theme.text-secondary;
+                            font-size: 12px;
+                            font-weight: 700;
+                        }
+                    }
+
+                    MacProgressBar {
+                        progress: root.progress;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    MacButton {
+                        width: 185px;
+                        height: 40px;
+                        label: "Pré-visualizar (30s)";
+                        is-enabled: !root.is-exporting;
+                        clicked => {
+                            root.active-tab = 1;
+                            root.tab-changed(1);
+                        }
+                    }
+                    MacButton {
+                        horizontal-stretch: 1;
+                        height: 40px;
+                        primary: true;
+                        label: root.is-exporting
+                            ? "Processando..."
+                            : (root.full-video ? "Exportar Vídeo Completo" : "Exportar Trecho (30s)");
+                        is-enabled: !root.is-exporting;
+                        clicked => { root.start-export(); }
+                    }
+                }
+            }
+
+            // ABA 1: PRÉ-VISUALIZAÇÃO
+            if (root.active-tab == 1) : VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+
+                // Viewport 16:9
+                Rectangle {
+                    height: 332px;
+                    border-radius: 12px;
+                    background: Theme.bg-viewport;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    clip: true;
+
+                    if (root.has-preview-image) : Image {
+                        width: 100%;
+                        height: 100%;
+                        source: root.preview-image;
+                        image-fit: contain;
+                    }
+
+                    if (!root.has-preview-image) : Text {
+                        text: root.preview-placeholder;
+                        color: Theme.text-secondary;
+                        font-size: 13px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+
+                // Barra de metadados
+                HorizontalLayout {
+                    alignment: space-between;
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text {
+                            text: root.timecode-text;
+                            color: Theme.text-primary;
+                            font-size: 12px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            background: Theme.bg-card;
+                            border-radius: 6px;
+                            height: 22px;
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                Text {
+                                    text: root.zoom-badge-text;
+                                    color: root.zoom-badge-active ? Theme.green : Theme.accent;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        Rectangle {
+                            background: Theme.bg-card;
+                            border-radius: 6px;
+                            height: 22px;
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                Text {
+                                    text: root.clip-badge-text;
+                                    color: Theme.text-secondary;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: "Guia de Corte";
+                            color: Theme.text-secondary;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
+                        MacToggle {
+                            checked <=> root.show-guide;
+                            toggled(val) => { root.guide-toggled(val); }
+                        }
+                    }
+                }
+
+                // Card da timeline e controles
+                Rectangle {
+                    background: Theme.bg-card;
+                    border-radius: 12px;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 10px;
+
+                        MacTimeline {
+                            progress: root.timeline-progress;
+                            markers: root.timeline-markers;
+                            seek(p) => { root.preview-seek(p); }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            MacButton {
+                                width: 92px;
+                                height: 32px;
+                                label: "|< Corte";
+                                is-enabled: !root.is-analyzing;
+                                clicked => { root.preview-prev-cut(); }
+                            }
+                            MacButton {
+                                width: 132px;
+                                height: 32px;
+                                primary: true;
+                                label: root.is-playing ? "❚❚ Pausar" : "▶ Reproduzir";
+                                is-enabled: !root.is-analyzing && root.has-preview-image;
+                                clicked => { root.preview-toggle-play(); }
+                            }
+                            MacButton {
+                                width: 92px;
+                                height: 32px;
+                                label: "Corte >|";
+                                is-enabled: !root.is-analyzing;
+                                clicked => { root.preview-next-cut(); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            MacButton {
+                                width: 116px;
+                                height: 32px;
+                                label: "↻ Recalcular";
+                                is-enabled: !root.is-analyzing;
+                                clicked => { root.preview-recalculate(); }
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    text: root.preview-hint;
+                    color: Theme.text-secondary;
+                    font-size: 11px;
+                }
+            }
+        }
+    }
+}

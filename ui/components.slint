@@ -1,0 +1,296 @@
+export global Theme {
+    out property <color> bg-window: #1C1C1E;
+    out property <color> bg-toolbar: #242426;
+    out property <color> bg-card: #2C2C2E;
+    out property <color> bg-control: #3A3A3C;
+    out property <color> bg-control-hover: #48484A;
+    out property <color> bg-segment-active: #636366;
+    out property <color> bg-viewport: #0D0D0F;
+
+    out property <color> border: #3A3A3C;
+    out property <color> divider: #38383A;
+
+    out property <color> text-primary: #FFFFFF;
+    out property <color> text-secondary: #98989D;
+    out property <color> text-muted: #636366;
+
+    out property <color> accent: #0A84FF;
+    out property <color> accent-hover: #409CFF;
+    out property <color> accent-disabled: #2C3E50;
+
+    out property <color> green: #30D158;
+    out property <color> red: #FF453A;
+}
+
+export component MacButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> is-enabled: true;
+    callback clicked();
+
+    height: 34px;
+    border-radius: 9px;
+    background: !is-enabled
+        ? (primary ? Theme.accent-disabled : Theme.bg-control)
+        : (primary
+            ? (touch.has-hover ? Theme.accent-hover : Theme.accent)
+            : (touch.has-hover ? Theme.bg-control-hover : Theme.bg-control));
+
+    animate background { duration: 120ms; }
+
+    Text {
+        text: root.label;
+        color: root.is-enabled ? Theme.text-primary : Theme.text-muted;
+        font-size: 13px;
+        font-weight: root.primary ? 700 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        enabled: root.is-enabled;
+        mouse-cursor: root.is-enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component MacToggle inherits Rectangle {
+    in-out property <bool> checked: false;
+    callback toggled(bool);
+
+    width: 42px;
+    height: 24px;
+    border-radius: 12px;
+    background: root.checked ? Theme.green : Theme.bg-control;
+    animate background { duration: 150ms; easing: ease-in-out; }
+
+    Rectangle {
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: #FFFFFF;
+        y: 3px;
+        x: root.checked ? 21px : 3px;
+        animate x { duration: 150ms; easing: ease-in-out; }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+export component MacSegmentedControl inherits Rectangle {
+    in property <string> option-a;
+    in property <string> option-b;
+    in-out property <int> selected-index: 0;
+    callback changed(int);
+
+    height: 30px;
+    border-radius: 9px;
+    background: Theme.bg-card;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    // Indicador deslizante ativo
+    Rectangle {
+        y: 3px;
+        height: parent.height - 6px;
+        width: (parent.width - 6px) / 2;
+        x: 3px + root.selected-index * ((parent.width - 6px) / 2);
+        border-radius: 6px;
+        background: Theme.bg-segment-active;
+        animate x { duration: 150ms; easing: ease-in-out; }
+    }
+
+    HorizontalLayout {
+        padding: 3px;
+        Rectangle {
+            horizontal-stretch: 1;
+            Text {
+                text: root.option-a;
+                color: root.selected-index == 0 ? Theme.text-primary : Theme.text-secondary;
+                font-size: 12px;
+                font-weight: root.selected-index == 0 ? 700 : 400;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    if (root.selected-index != 0) {
+                        root.selected-index = 0;
+                        root.changed(0);
+                    }
+                }
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            Text {
+                text: root.option-b;
+                color: root.selected-index == 1 ? Theme.text-primary : Theme.text-secondary;
+                font-size: 12px;
+                font-weight: root.selected-index == 1 ? 700 : 400;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    if (root.selected-index != 1) {
+                        root.selected-index = 1;
+                        root.changed(1);
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component MacStepper inherits Rectangle {
+    in property <string> value-text;
+    callback decrement();
+    callback increment();
+
+    height: 30px;
+    border-radius: 8px;
+    background: Theme.bg-control;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    HorizontalLayout {
+        Rectangle {
+            width: 30px;
+            border-radius: 7px;
+            background: dec-touch.has-hover ? Theme.bg-control-hover : transparent;
+            Text {
+                text: "−";
+                color: Theme.text-primary;
+                font-size: 15px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            dec-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.decrement(); }
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            Text {
+                text: root.value-text;
+                color: Theme.text-primary;
+                font-size: 12px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle {
+            width: 30px;
+            border-radius: 7px;
+            background: inc-touch.has-hover ? Theme.bg-control-hover : transparent;
+            Text {
+                text: "+";
+                color: Theme.text-primary;
+                font-size: 15px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            inc-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.increment(); }
+            }
+        }
+    }
+}
+
+export component MacProgressBar inherits Rectangle {
+    in property <float> progress: 0.0;
+
+    height: 6px;
+    border-radius: 3px;
+    background: Theme.bg-control;
+    clip: true;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        height: parent.height;
+        width: parent.width * max(0.0, min(1.0, root.progress));
+        border-radius: 3px;
+        background: Theme.accent;
+        animate width { duration: 100ms; }
+    }
+}
+
+export component MacTimeline inherits Rectangle {
+    in property <float> progress: 0.0;
+    in property <[float]> markers;
+    callback seek(float);
+
+    height: 28px;
+    background: transparent;
+
+    // Trilho
+    Rectangle {
+        x: 10px;
+        y: (parent.height - 6px) / 2;
+        width: max(1px, parent.width - 20px);
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.bg-control;
+    }
+
+    // Progresso
+    Rectangle {
+        x: 10px;
+        y: (parent.height - 6px) / 2;
+        width: max(0px, (parent.width - 20px) * max(0.0, min(1.0, root.progress)));
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.accent;
+    }
+
+    // Marcadores verticais de corte
+    for marker in root.markers : Rectangle {
+        x: 10px + max(0.0, min(1.0, marker)) * max(1px, root.width - 20px) - 1px;
+        y: 5px;
+        width: 2px;
+        height: parent.height - 10px;
+        border-radius: 1px;
+        background: Theme.accent;
+    }
+
+    // Playhead
+    Rectangle {
+        x: 10px + max(0.0, min(1.0, root.progress)) * max(1px, parent.width - 20px) - 7px;
+        y: (parent.height - 14px) / 2;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: #FFFFFF;
+        border-width: 2px;
+        border-color: Theme.accent;
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.seek(max(0.0, min(1.0, (self.mouse-x - 10px) / max(1px, self.width - 20px))));
+        }
+        moved => {
+            if (self.pressed) {
+                root.seek(max(0.0, min(1.0, (self.mouse-x - 10px) / max(1px, self.width - 20px))));
+            }
+        }
+    }
+}

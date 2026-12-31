@@ -1,28 +1,22 @@
-# Ambiente virtual Python
-.venv/
-venv/
-env/
+# Diretório de compilação gerado pelo Cargo
+/target/
 
-# Cache e arquivos compilados do Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
+# Arquivos de backup gerados pelo rustfmt
+**/*.rs.bk
 
-# Build e executáveis gerados pelo PyInstaller
-build/
-dist/
-*.spec
+# Arquivo de depuração gerado pelo MSVC (Windows)
+*.pdb
 
-# Vídeos locais e arquivos de teste
-*.mp4
-*.mov
-*.mkv
-*.avi
-*.webm
+# Cargo.lock:
+# Descomente a linha abaixo APENAS se o projeto for uma biblioteca (lib).
+# Se for um aplicativo/binário executável, mantenha o Cargo.lock no Git!
+# Cargo.lock
 
-# Arquivos temporários do sistema e IDEs
-.DS_Store
-Thumbs.db
+# Arquivos de ambiente / variáveis locais (opcional)
+.env
+.env.local
+
+# Configurações de editores/IDEs (opcional)
 .vscode/
 .idea/
+*.swp

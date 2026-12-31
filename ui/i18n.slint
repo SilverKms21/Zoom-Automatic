@@ -1,0 +1,122 @@
+export global I18n {
+    // 0 = Português (BR), 1 = English, 2 = Español
+    in-out property <int> lang: 0;
+
+    // Navegação lateral
+    out property <string> nav-quick-start:
+        lang == 1 ? "Quick Start" : lang == 2 ? "Inicio Rápido" : "Início Rápido";
+    out property <string> nav-configure:
+        lang == 1 ? "Configure" : lang == 2 ? "Configurar" : "Configurar";
+    out property <string> nav-preview:
+        lang == 1 ? "Preview" : lang == 2 ? "Vista previa" : "Pré-visualização";
+    out property <string> sidebar-tagline:
+        lang == 1 ? "Auto-Zoom Studio" : lang == 2 ? "Estudio Auto-Zoom" : "Estúdio Auto-Zoom";
+    out property <string> sidebar-theme-dark:
+        lang == 1 ? "Dark" : lang == 2 ? "Oscuro" : "Escuro";
+    out property <string> sidebar-theme-light:
+        lang == 1 ? "Light" : lang == 2 ? "Claro" : "Claro";
+
+    // Aba Início Rápido
+    out property <string> qs-title:
+        lang == 1 ? "Quick Start" : lang == 2 ? "Inicio Rápido" : "Início Rápido";
+    out property <string> qs-subtitle:
+        lang == 1 ? "Choose your language and customize quick interface options."
+        : lang == 2 ? "Elige tu idioma y ajusta las opciones rápidas de la interfaz."
+        : "Escolha seu idioma e personalize as opções rápidas da interface.";
+    out property <string> qs-section-language:
+        lang == 1 ? "LANGUAGE" : lang == 2 ? "IDIOMA" : "IDIOMA";
+    out property <string> qs-section-appearance:
+        lang == 1 ? "INTERFACE APPEARANCE" : lang == 2 ? "APARIENCIA DE LA INTERFAZ" : "APARÊNCIA DA INTERFACE";
+    out property <string> qs-section-behavior:
+        lang == 1 ? "QUICK BEHAVIOR" : lang == 2 ? "COMPORTAMIENTO RÁPIDO" : "COMPORTAMENTO RÁPIDO";
+    out property <string> qs-theme-label:
+        lang == 1 ? "Color Theme" : lang == 2 ? "Tema de color" : "Tema de Cores";
+    out property <string> qs-accent-label:
+        lang == 1 ? "Accent Color" : lang == 2 ? "Color de acento" : "Cor de Destaque";
+    out property <string> qs-scale-label:
+        lang == 1 ? "Interface Scale" : lang == 2 ? "Escala de la interfaz" : "Escala da Interface";
+    out property <string> qs-start-configure-title:
+        lang == 1 ? "Open directly on Configure" : lang == 2 ? "Abrir directamente en Configurar" : "Abrir direto em Configurar";
+    out property <string> qs-start-configure-desc:
+        lang == 1 ? "Skip Quick Start on future launches"
+        : lang == 2 ? "Omitir Inicio Rápido en próximos inicios"
+        : "Pular o Início Rápido nas próximas aberturas";
+    out property <string> qs-guide-default-title:
+        lang == 1 ? "Show crop guide by default" : lang == 2 ? "Mostrar guía de recorte por defecto" : "Ativar guia de corte por padrão";
+    out property <string> qs-guide-default-desc:
+        lang == 1 ? "Display the framing box and face anchor in Preview"
+        : lang == 2 ? "Muestra el marco y el punto facial en Vista previa"
+        : "Exibe a moldura e a mira do rosto na Pré-visualização";
+    out property <string> qs-btn-reset:
+        lang == 1 ? "Reset Defaults" : lang == 2 ? "Restablecer" : "Restaurar Padrão";
+    out property <string> qs-btn-continue:
+        lang == 1 ? "Go to Configure" : lang == 2 ? "Ir a Configurar" : "Ir para Configurar";
+
+    // Aba Configurar
+    out property <string> cfg-title:
+        lang == 1 ? "Configure & Export" : lang == 2 ? "Configurar y Exportar" : "Configurar e Exportar";
+    out property <string> cfg-subtitle:
+        lang == 1 ? "Select your video files, adjust zoom motion, and render in H.264."
+        : lang == 2 ? "Selecciona tus archivos, ajusta el movimiento y exporta en H.264."
+        : "Selecione os arquivos, ajuste o movimento de zoom e exporte em H.264.";
+    out property <string> cfg-section-files:
+        lang == 1 ? "FILES" : lang == 2 ? "ARCHIVOS" : "ARQUIVOS";
+    out property <string> cfg-input-label:
+        lang == 1 ? "Original Video" : lang == 2 ? "Video original" : "Vídeo Original";
+    out property <string> cfg-input-btn:
+        lang == 1 ? "Choose..." : lang == 2 ? "Elegir..." : "Escolher...";
+    out property <string> cfg-output-label:
+        lang == 1 ? "Save Location" : lang == 2 ? "Dónde guardar" : "Onde Salvar";
+    out property <string> cfg-output-btn:
+        lang == 1 ? "Save as..." : lang == 2 ? "Guardar como..." : "Salvar como...";
+    out property <string> cfg-section-camera:
+        lang == 1 ? "CAMERA & EXPORT SETTINGS" : lang == 2 ? "AJUSTES DE CÁMARA Y EXPORTACIÓN" : "AJUSTES DE CÂMERA E EXPORTAÇÃO";
+    out property <string> cfg-style-label:
+        lang == 1 ? "Movement Style" : lang == 2 ? "Estilo de movimiento" : "Estilo de Movimento";
+    out property <string> cfg-style-punch:
+        lang == 1 ? "Punch Cut" : lang == 2 ? "Corte seco" : "Corte Seco";
+    out property <string> cfg-style-smooth:
+        lang == 1 ? "Smooth" : lang == 2 ? "Suave" : "Suave";
+    out property <string> cfg-zoom-label:
+        lang == 1 ? "Zoom" : lang == 2 ? "Zoom" : "Zoom";
+    out property <string> cfg-interval-label:
+        lang == 1 ? "Interval" : lang == 2 ? "Intervalo" : "Intervalo";
+    out property <string> cfg-facelock-label:
+        lang == 1 ? "Auto-center on speaker face (Face Lock)"
+        : lang == 2 ? "Centrar automáticamente en el rostro (Face Lock)"
+        : "Centralizar no rosto automaticamente (Face Lock)";
+    out property <string> cfg-fullvideo-label:
+        lang == 1 ? "Export full video" : lang == 2 ? "Exportar video completo" : "Exportar vídeo completo";
+    out property <string> cfg-fullvideo-desc:
+        lang == 1 ? "On: full duration • Off: first 30s only"
+        : lang == 2 ? "Activado: duración total • Desactivado: solo 30s"
+        : "Ativado: duração inteira • Desativado: apenas 30s";
+    out property <string> cfg-btn-preview:
+        lang == 1 ? "Preview (30s)" : lang == 2 ? "Vista previa (30s)" : "Pré-visualizar (30s)";
+    out property <string> cfg-btn-export-full:
+        lang == 1 ? "Export Full Video" : lang == 2 ? "Exportar video completo" : "Exportar Vídeo Completo";
+    out property <string> cfg-btn-export-clip:
+        lang == 1 ? "Export Clip (30s)" : lang == 2 ? "Exportar clip (30s)" : "Exportar Trecho (30s)";
+    out property <string> cfg-btn-exporting:
+        lang == 1 ? "Processing..." : lang == 2 ? "Procesando..." : "Processando...";
+
+    // Aba Pré-visualização
+    out property <string> prv-title:
+        lang == 1 ? "30s Preview" : lang == 2 ? "Vista previa (30s)" : "Pré-visualização (30s)";
+    out property <string> prv-subtitle:
+        lang == 1 ? "Inspect detected cuts and framing using the in-memory proxy cache."
+        : lang == 2 ? "Revisa los cortes detectados y el encuadre con caché en memoria."
+        : "Confira os cortes detectados e o enquadramento usando o cache em memória.";
+    out property <string> prv-guide-label:
+        lang == 1 ? "Crop Guide" : lang == 2 ? "Guía de recorte" : "Guia de Corte";
+    out property <string> prv-btn-prev:
+        lang == 1 ? "|< Cut" : lang == 2 ? "|< Corte" : "|< Corte";
+    out property <string> prv-btn-next:
+        lang == 1 ? "Cut >|" : lang == 2 ? "Corte >|" : "Corte >|";
+    out property <string> prv-btn-play:
+        lang == 1 ? "Play" : lang == 2 ? "Reproducir" : "Reproduzir";
+    out property <string> prv-btn-pause:
+        lang == 1 ? "Pause" : lang == 2 ? "Pausar" : "Pausar";
+    out property <string> prv-btn-recalc:
+        lang == 1 ? "Recalculate" : lang == 2 ? "Recalcular" : "Recalcular";
+}

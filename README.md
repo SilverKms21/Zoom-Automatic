@@ -2,28 +2,30 @@
 
 # Zoom Automatic
 
-A Linux desktop utility with a macOS-inspired dark interface that automates dynamic camera cuts (*punch-in* and *smooth zoom*) based on speech pauses and keeps the speaker centered using facial detection.
+A native Linux desktop utility built with **Rust** and **Slint** featuring a macOS-inspired dark interface that automates dynamic camera cuts (*punch-in* and *smooth zoom*) based on speech pauses and keeps the speaker framed using facial detection.
 
-Designed to speed up talking-head video pre-editing, **Zoom Automatic** processes raw footage, preserves the original audio track without re-encoding, and exports an edit-ready `.mp4` compatible with any non-linear video editor (including sandboxed Flatpak and AppImage builds).
+Rewritten in Rust for **v2.0.0**, **Zoom Automatic** streams raw frames directly between `ffmpeg` and Rust in a single pass—avoiding intermediate video files on disk—preserves the original audio track without re-encoding, and exports an edit-ready `.mp4` compatible with any video editor (including sandboxed Flatpak and AppImage builds).
 
 ---
 
 ## Features
 
-* **Automatic Speech Pause Detection:** Analyzes the audio stream via FFmpeg (`silencedetect`) to place zoom transitions at natural pauses between sentences.
-* **Face Lock (Auto-Framing):** Detects the primary face in frame with OpenCV (`Haar Cascade`) and adjusts the crop anchor point to keep the speaker centered.
-* **Fast 30-Second Preview Tab:** Builds a lightweight in-memory proxy cache of the first 30 seconds for smooth playback, interactive timeline scrubbing, cut-to-cut navigation, and an optional crop-frame guide overlay.
+* **Single-Pass Native Pipeline:** Pipes decoded `rgb24` frames straight from FFmpeg into Rust and back into the H.264 encoder, using parallel Catmull-Rom bicubic scaling (`rayon`) for exports without writing temporary `.mp4` files.
+* **Automatic Speech Pause Detection:** Analyzes the audio track via FFmpeg (`silencedetect`, `-32dB`, minimum `0.25s` silence) to place zoom transitions at natural pauses between sentences.
+* **Face Lock (Auto-Framing):** Supports native Rust facial detection via `rustface` (optional `seeta_fd_frontal_v1.0.bin` model). When the model file is not present, it falls back gracefully to an upper-center anchor `(0.5, 0.40)`.
+* **Fast 30-Second Preview Tab:** Builds an in-memory JPEG proxy cache of the first 30 seconds (up to `560×315`, capped at `24 fps`, typically ~18–25 MB of RAM) for smooth wall-clock-synced playback, interactive timeline scrubbing, cut-to-cut navigation, and an optional **Crop Guide** overlay (dimmed outer frame, blue crop box, and green anchor crosshair).
 * **Two Movement Styles:**
-  * **Punch (`punch`):** Instant jump cut between wide (`1.0x`) and zoomed framing.
-  * **Smooth (`smooth`):** Progressive zoom-in and zoom-out using an *ease-in-out* curve.
-* **Flexible Export:** Choose between rendering the **full video** or just the **30-second preview clip** in H.264 (`libx264`, `yuv420p`, CRF 18) with direct audio stream copy (`-c:a copy`).
+  * **Punch (`Corte Seco`):** Instant jump cut between wide (`1.0x`) and zoomed framing.
+  * **Smooth (`Suave`):** Progressive zoom-in and zoom-out using an *ease-in-out* curve (`0.35s` ramp).
+* **Adjustable Controls:** Native steppers for **Zoom** (`1.10x`–`1.60x`, step `0.02x`, default `1.22x`) and **Interval** (`1.5s`–`10.0s`, step `0.5s`, default `3.5s`), plus native OS file pickers (`rfd`) with overwrite protection.
+* **Flexible Export:** Toggle between rendering the **full video** or only the **30-second preview clip** in H.264 (`libx264`, `-preset fast`, `-crf 18`, `yuv420p`, auto-padded to even dimensions) with direct audio stream copy (`-c:a copy`).
 
 ---
 
 ## Dependencies
 
-### 1. Standalone Linux Executable (`Zoom-Automatic`)
-The compiled binary bundles Python, Tkinter, and OpenCV. Only **FFmpeg** is required on the host system:
+### 1. Running the Pre-Compiled Linux Binary (`zoom-automatic`)
+The native release binary has no Python or runtime framework dependencies. Only **FFmpeg** (which includes `ffprobe`) is required on your system:
 
 * **Ubuntu / Debian / Linux Mint:**
   ```bash
@@ -38,74 +40,63 @@ The compiled binary bundles Python, Tkinter, and OpenCV. Only **FFmpeg** is requ
   sudo pacman -S ffmpeg
   ```
 
-### 2. Running or Building from Source
-In addition to **FFmpeg**, running from source requires Python virtual environment and Tkinter packages:
+### 2. Building from Source
+In addition to **FFmpeg** (`ffprobe`), building locally requires:
 
-* **System packages (Ubuntu / Debian / Mint):**
+* **Rust toolchain** (`rustc` and `cargo`, installed via [rustup](https://rustup.rs/)).
+* **Linux build & windowing libraries** (package names vary by distribution; example for Ubuntu / Debian / Mint):
   ```bash
-  sudo apt update && sudo apt install -y ffmpeg python3 python3-venv python3-tk
+  sudo apt update && sudo apt install -y \
+    build-essential pkg-config ffmpeg \
+    libfontconfig1-dev libxkbcommon-dev libwayland-dev libx11-dev
   ```
-* **Python dependencies (`requirements.txt`):**
-  * `opencv-python-headless` — frame processing, cropping, and facial detection without GUI toolkit conflicts.
-  * `pyinstaller` *(optional)* — required only when packaging into a standalone binary.
+* **Rust crates** (managed automatically via `Cargo.toml`):
+  * `slint` / `slint-build` (`1.9`) — native declarative UI compiled at build time (no WebView/Chromium).
+  * `rfd` (`0.15`) — native file open/save dialogs.
+  * `rayon` (`1.10`) — multi-threaded bicubic resizing for video export.
+  * `image` (`0.25`, `jpeg` feature) — in-memory JPEG proxy encoding/decoding for the 30s preview.
+  * `regex` (`1.11`) — FFmpeg `silencedetect` timestamp parsing.
+  * `rustface` (`0.1.7`) — native frontal face detection.
+
+### 3. Optional Face Lock Model (`rustface`)
+To enable actual facial detection instead of the upper-center fallback `(0.5, 0.40)`, place `seeta_fd_frontal_v1.0.bin` in one of these paths:
+* `models/seeta_fd_frontal_v1.0.bin` (project directory or next to the compiled executable)
+* `seeta_fd_frontal_v1.0.bin` (project directory or next to the compiled executable)
 
 ---
 
-## Quick Start (Linux Executable)
+## Quick Start (Linux Binary)
 
-1. Download **`Zoom-Automatic`** from the **[Releases](../../releases)** page.
-2. Grant execution permissions:
+1. Download **`zoom-automatic`** from the **[Releases](../../releases)** page.
+2. Grant execution permission:
    ```bash
-   chmod +x Zoom-Automatic
+   chmod +x zoom-automatic
    ```
-3. Launch via double-click or terminal:
+3. Launch from your terminal or file manager:
    ```bash
-   ./Zoom-Automatic
+   ./zoom-automatic
    ```
-4. Select your **Original Video** and **Save Location**, adjust zoom settings, inspect the cuts in the **Preview** tab, and click **Export Full Video**.
+4. Pick your **Original Video** and **Save Location**, adjust **Style**, **Zoom**, and **Interval**, inspect the cuts in the **Preview** tab, and click **Export Full Video** (or toggle off full video to export just the 30s clip).
 
 ---
 
-## Running from Source
+## Building from Source
 
-1. Clone the repository and enter the project directory:
+1. Clone the repository and enter the directory:
    ```bash
    git clone [https://github.com/oudim/zoom-automatic.git](https://github.com/oudim/zoom-automatic.git)
    cd zoom-automatic
    ```
 
-2. Create an isolated virtual environment (`.venv`) and install dependencies:
+2. Compile the optimized release binary (`opt-level = 3`, thin LTO, stripped):
    ```bash
-   python3 -m venv .venv
-   .venv/bin/python -m ensurepip --upgrade
-   .venv/bin/python -m pip install --upgrade pip
-   .venv/bin/python -m pip install -r requirements.txt
+   cargo build --release
    ```
 
-3. Start the application:
+3. Run the application:
    ```bash
-   PYTHONNOUSERSITE=1 .venv/bin/python main.py
+   ./target/release/zoom-automatic
    ```
-
----
-
-## Building the Standalone Executable
-
-With `.venv` active, install PyInstaller and bundle all modules into a single Linux binary:
-
-```bash
-PYTHONNOUSERSITE=1 .venv/bin/python -m pip install pyinstaller
-
-PYTHONNOUSERSITE=1 .venv/bin/pyinstaller \
-  --onefile \
-  --noconsole \
-  --paths . \
-  --name "Zoom-Automatic" \
-  --collect-data cv2 \
-  main.py
-```
-
-The compiled executable will be placed in `dist/Zoom-Automatic`.
 
 ---
 
@@ -113,20 +104,25 @@ The compiled executable will be placed in `dist/Zoom-Automatic`.
 
 ```text
 zoom-automatic/
-├── main.py                  # Application entry point
-├── requirements.txt         # Python dependencies
-├── .gitignore               # Git ignore rules
+├── Cargo.toml               # Rust dependencies & release optimization profile
+├── build.rs                 # Compile-time Slint UI builder
+├── .gitignore               # Ignores /target/, models/*.bin & local test videos
 ├── LICENSE                  # MIT License
-├── core/
-│   ├── analyzer.py          # Metadata extraction, FFmpeg silence detection & face anchor
-│   ├── zoom_engine.py       # Keyframe generation, easing interpolation & crop geometry
-│   ├── preview_engine.py    # 30s RAM proxy cache & crop guide renderer
-│   └── renderer.py          # Full/partial H.264 rendering & audio muxing
-└── ui/
-    ├── theme.py             # macOS Dark palette & custom canvas widgets
-    ├── editor_tab.py        # Source/output file selectors, zoom settings & export worker
-    ├── preview_tab.py       # Real-time preview player, timeline & cut navigation
-    └── app_window.py        # Main window & segmented tab bar
+├── README.md                # English documentation
+├── README.pt-BR.md          # Portuguese (Brazil) documentation
+├── models/                  # Optional SeetaFace model (seeta_fd_frontal_v1.0.bin)
+├── ui/
+│   ├── components.slint     # macOS Dark theme palette & custom widgets
+│   └── app.slint            # Main window layout (Configure & Preview tabs)
+└── src/
+    ├── main.rs              # Slint ↔ Rust bindings, native dialogs, timer & worker threads
+    └── core/
+        ├── mod.rs
+        ├── analyzer.rs      # ffprobe metadata, FFmpeg silence detection & rustface anchor
+        ├── zoom_engine.rs   # Keyframes, ease-in-out interpolation & crop geometry
+        ├── image_ops.rs     # Bilinear resize, parallel Catmull-Rom bicubic & crop guide
+        ├── preview_engine.rs# 30s in-memory JPEG proxy cache
+        └── renderer.rs      # Single-pass FFmpeg -> Rust -> FFmpeg H.264 pipe
 ```
 
 ---

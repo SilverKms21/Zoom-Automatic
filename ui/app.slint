@@ -1,23 +1,38 @@
 import {
     Theme,
-    MacButton,
-    MacToggle,
-    MacSegmentedControl,
-    MacStepper,
-    MacProgressBar,
-    MacTimeline
+    AppLogoMark,
+    SidebarItem,
+    AppButton,
+    ToggleSwitch,
+    SegmentedControl,
+    ValueStepper,
+    LanguageCard,
+    ColorSwatch,
+    ScalePill,
+    AppProgressBar,
+    CutTimeline
 } from "components.slint";
+import { I18n } from "i18n.slint";
+
+export { Theme, I18n }
 
 export component AppWindow inherits Window {
     title: "Zoom Automatic";
-    preferred-width: 640px;
-    preferred-height: 610px;
-    min-width: 620px;
-    min-height: 590px;
+    preferred-width: 860px;
+    preferred-height: 650px;
+    min-width: 780px;
+    min-height: 600px;
     background: Theme.bg-window;
 
-    // Estado geral
+    // 0 = Início Rápido, 1 = Configurar, 2 = Pré-visualização
     in-out property <int> active-tab: 0;
+
+    // Preferências rápidas da interface
+    in-out property <int> ui-scale-index: 1;
+    in-out property <bool> start-on-configure: false;
+    in-out property <bool> show-guide-default: false;
+
+    // Parâmetros de edição e arquivos
     in-out property <string> input-path: "";
     in-out property <string> output-path: "";
     in-out property <int> zoom-mode: 0; // 0 = punch, 1 = smooth
@@ -27,7 +42,7 @@ export component AppWindow inherits Window {
     in-out property <bool> full-video: true;
 
     // Estado da exportação
-    in-out property <string> status-text: "Selecione o vídeo original para começar.";
+    in-out property <string> status-text: "";
     in-out property <bool> status-error: false;
     in-out property <float> progress: 0.0;
     in-out property <string> progress-text: "0%";
@@ -36,12 +51,12 @@ export component AppWindow inherits Window {
     // Estado da pré-visualização
     in-out property <image> preview-image;
     in-out property <bool> has-preview-image: false;
-    in-out property <string> preview-placeholder: "Selecione um vídeo na aba Configurar para pré-visualizar.";
+    in-out property <string> preview-placeholder: "";
     in-out property <string> timecode-text: "00:00.0 / 00:00.0";
-    in-out property <string> zoom-badge-text: "1.00x • Plano Aberto";
+    in-out property <string> zoom-badge-text: "1.00x";
     in-out property <bool> zoom-badge-active: false;
-    in-out property <string> clip-badge-text: "Prévia 30s";
-    in-out property <string> preview-hint: "A prévia carrega os primeiros 30s em cache para reprodução instantânea.";
+    in-out property <string> clip-badge-text: "30s";
+    in-out property <string> preview-hint: "";
     in-out property <bool> show-guide: false;
     in-out property <bool> is-playing: false;
     in-out property <bool> is-analyzing: false;
@@ -50,6 +65,14 @@ export component AppWindow inherits Window {
 
     // Callbacks para o backend Rust
     callback tab-changed(int);
+    callback language-selected(int);
+    callback theme-changed(bool);
+    callback accent-changed(int);
+    callback scale-changed(int);
+    callback start-tab-pref-changed(bool);
+    callback guide-default-changed(bool);
+    callback reset-ui-prefs();
+
     callback browse-input();
     callback browse-output();
     callback params-changed();
@@ -64,71 +87,232 @@ export component AppWindow inherits Window {
     callback preview-seek(float);
     callback guide-toggled(bool);
 
-    VerticalLayout {
-        // Barra superior estilo macOS
+    HorizontalLayout {
+        // BARRA LATERAL DE NAVEGAÇÃO
         Rectangle {
-            height: 54px;
-            background: Theme.bg-toolbar;
+            width: 204px;
+            background: Theme.bg-sidebar;
 
-            HorizontalLayout {
-                padding-left: 18px;
-                padding-right: 18px;
-                alignment: space-between;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 14px;
 
+                // Marca própria do aplicativo
                 HorizontalLayout {
-                    spacing: 12px;
+                    spacing: 10px;
                     alignment: start;
 
-                    HorizontalLayout {
-                        spacing: 7px;
-                        alignment: center;
-                        Rectangle { width: 11px; height: 11px; border-radius: 5.5px; background: #FF5F56; }
-                        Rectangle { width: 11px; height: 11px; border-radius: 5.5px; background: #FFBD2E; }
-                        Rectangle { width: 11px; height: 11px; border-radius: 5.5px; background: #27C93F; }
-                    }
+                    AppLogoMark {}
 
-                    Text {
-                        text: "Zoom Automatic";
-                        color: Theme.text-primary;
-                        font-size: 14px;
-                        font-weight: 700;
-                        vertical-alignment: center;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 1px;
+                        Text {
+                            text: "Zoom Automatic";
+                            color: Theme.text-primary;
+                            font-size: 13.5px * Theme.ui-scale;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: I18n.sidebar-tagline + " • v2.0";
+                            color: Theme.text-muted;
+                            font-size: 10px * Theme.ui-scale;
+                        }
                     }
                 }
 
+                Rectangle { height: 1px; background: Theme.divider; }
+
+                // Abas laterais
+                VerticalLayout {
+                    spacing: 6px;
+
+                    SidebarItem {
+                        label: I18n.nav-quick-start;
+                        icon-commands: "M13 2 L4 14 H11 L10 22 L20 10 H13 Z";
+                        active: root.active-tab == 0;
+                        clicked => {
+                            if (root.active-tab != 0) {
+                                root.active-tab = 0;
+                                root.tab-changed(0);
+                            }
+                        }
+                    }
+
+                    SidebarItem {
+                        label: I18n.nav-configure;
+                        icon-commands: "M4 6 H20 M4 12 H20 M4 18 H20 M8 4 V8 M16 10 V14 M10 16 V20";
+                        active: root.active-tab == 1;
+                        clicked => {
+                            if (root.active-tab != 1) {
+                                root.active-tab = 1;
+                                root.tab-changed(1);
+                            }
+                        }
+                    }
+
+                    SidebarItem {
+                        label: I18n.nav-preview;
+                        icon-commands: "M3 5 H21 V19 H3 Z M10 9 L16 12 L10 15 Z";
+                        active: root.active-tab == 2;
+                        is-enabled: !root.is-exporting;
+                        clicked => {
+                            if (root.active-tab != 2) {
+                                root.active-tab = 2;
+                                root.tab-changed(2);
+                            }
+                        }
+                    }
+                }
+
+                Rectangle { vertical-stretch: 1; }
+
+                // Rodapé da barra lateral: atalho rápido de tema e idioma atual
+                Rectangle { height: 1px; background: Theme.divider; }
+
                 HorizontalLayout {
-                    alignment: center;
-                    MacSegmentedControl {
-                        width: 260px;
-                        option-a: "Configurar";
-                        option-b: "Pré-visualização";
-                        selected-index <=> root.active-tab;
-                        changed(idx) => { root.tab-changed(idx); }
+                    spacing: 8px;
+                    alignment: space-between;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 30px;
+                        border-radius: 7px;
+                        background: theme-btn.has-hover ? Theme.bg-control-hover : Theme.bg-control;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        Text {
+                            text: Theme.dark-mode ? I18n.sidebar-theme-dark : I18n.sidebar-theme-light;
+                            color: Theme.text-primary;
+                            font-size: 11px * Theme.ui-scale;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        theme-btn := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                Theme.dark-mode = !Theme.dark-mode;
+                                root.theme-changed(Theme.dark-mode);
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 44px;
+                        height: 30px;
+                        border-radius: 7px;
+                        background: Theme.accent-soft;
+                        border-width: 1px;
+                        border-color: Theme.accent;
+
+                        Text {
+                            text: I18n.lang == 1 ? "EN" : I18n.lang == 2 ? "ES" : "PT";
+                            color: Theme.accent;
+                            font-size: 11px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.active-tab = 0;
+                                root.tab-changed(0);
+                            }
+                        }
                     }
                 }
             }
         }
 
-        // Divisória da barra superior
-        Rectangle { height: 1px; background: Theme.border; }
+        // Divisória vertical
+        Rectangle { width: 1px; background: Theme.border; }
 
-        // Área de conteúdo
+        // ÁREA PRINCIPAL DE CONTEÚDO
         Rectangle {
-            vertical-stretch: 1;
+            horizontal-stretch: 1;
             background: Theme.bg-window;
 
-            // ABA 0: CONFIGURAR
+            // ABA 0: INÍCIO RÁPIDO
             if (root.active-tab == 0) : VerticalLayout {
-                padding: 20px;
+                padding: 22px;
                 spacing: 14px;
 
-                // Seção Arquivos
                 VerticalLayout {
-                    spacing: 5px;
+                    spacing: 3px;
                     Text {
-                        text: "ARQUIVOS";
+                        text: I18n.qs-title;
+                        color: Theme.text-primary;
+                        font-size: 20px * Theme.ui-scale;
+                        font-weight: 700;
+                    }
+                    Text {
+                        text: I18n.qs-subtitle;
                         color: Theme.text-secondary;
-                        font-size: 11px;
+                        font-size: 12px * Theme.ui-scale;
+                        wrap: word-wrap;
+                    }
+                }
+
+                // Seção Idioma
+                VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: I18n.qs-section-language;
+                        color: Theme.text-muted;
+                        font-size: 10.5px * Theme.ui-scale;
+                        font-weight: 700;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        LanguageCard {
+                            horizontal-stretch: 1;
+                            code: "PT-BR";
+                            title: "Português";
+                            subtitle: "Brasil";
+                            selected: I18n.lang == 0;
+                            clicked => {
+                                I18n.lang = 0;
+                                root.language-selected(0);
+                            }
+                        }
+                        LanguageCard {
+                            horizontal-stretch: 1;
+                            code: "EN";
+                            title: "English";
+                            subtitle: "International";
+                            selected: I18n.lang == 1;
+                            clicked => {
+                                I18n.lang = 1;
+                                root.language-selected(1);
+                            }
+                        }
+                        LanguageCard {
+                            horizontal-stretch: 1;
+                            code: "ES";
+                            title: "Español";
+                            subtitle: "Internacional";
+                            selected: I18n.lang == 2;
+                            clicked => {
+                                I18n.lang = 2;
+                                root.language-selected(2);
+                            }
+                        }
+                    }
+                }
+
+                // Seção Aparência
+                VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: I18n.qs-section-appearance;
+                        color: Theme.text-muted;
+                        font-size: 10.5px * Theme.ui-scale;
                         font-weight: 700;
                     }
 
@@ -142,20 +326,253 @@ export component AppWindow inherits Window {
                             padding: 14px;
                             spacing: 12px;
 
-                            // Vídeo Original
+                            // Tema Claro/Escuro
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text {
+                                    text: I18n.qs-theme-label;
+                                    color: Theme.text-primary;
+                                    font-size: 12.5px * Theme.ui-scale;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                                SegmentedControl {
+                                    width: 186px;
+                                    option-a: I18n.sidebar-theme-dark;
+                                    option-b: I18n.sidebar-theme-light;
+                                    selected-index: Theme.dark-mode ? 0 : 1;
+                                    changed(idx) => {
+                                        Theme.dark-mode = (idx == 0);
+                                        root.theme-changed(Theme.dark-mode);
+                                    }
+                                }
+                            }
+
+                            Rectangle { height: 1px; background: Theme.divider; }
+
+                            // Cor de Destaque
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text {
+                                    text: I18n.qs-accent-label;
+                                    color: Theme.text-primary;
+                                    font-size: 12.5px * Theme.ui-scale;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    ColorSwatch {
+                                        swatch-color: #2563EB;
+                                        selected: Theme.accent-index == 0;
+                                        clicked => { Theme.accent-index = 0; root.accent-changed(0); }
+                                    }
+                                    ColorSwatch {
+                                        swatch-color: #0D9488;
+                                        selected: Theme.accent-index == 1;
+                                        clicked => { Theme.accent-index = 1; root.accent-changed(1); }
+                                    }
+                                    ColorSwatch {
+                                        swatch-color: #7C3AED;
+                                        selected: Theme.accent-index == 2;
+                                        clicked => { Theme.accent-index = 2; root.accent-changed(2); }
+                                    }
+                                    ColorSwatch {
+                                        swatch-color: #EA580C;
+                                        selected: Theme.accent-index == 3;
+                                        clicked => { Theme.accent-index = 3; root.accent-changed(3); }
+                                    }
+                                }
+                            }
+
+                            Rectangle { height: 1px; background: Theme.divider; }
+
+                            // Escala da Interface
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text {
+                                    text: I18n.qs-scale-label;
+                                    color: Theme.text-primary;
+                                    font-size: 12.5px * Theme.ui-scale;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    ScalePill {
+                                        label: "90%";
+                                        selected: root.ui-scale-index == 0;
+                                        clicked => { root.ui-scale-index = 0; root.scale-changed(0); }
+                                    }
+                                    ScalePill {
+                                        label: "100%";
+                                        selected: root.ui-scale-index == 1;
+                                        clicked => { root.ui-scale-index = 1; root.scale-changed(1); }
+                                    }
+                                    ScalePill {
+                                        label: "110%";
+                                        selected: root.ui-scale-index == 2;
+                                        clicked => { root.ui-scale-index = 2; root.scale-changed(2); }
+                                    }
+                                    ScalePill {
+                                        label: "120%";
+                                        selected: root.ui-scale-index == 3;
+                                        clicked => { root.ui-scale-index = 3; root.scale-changed(3); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Seção Comportamento Rápido
+                VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: I18n.qs-section-behavior;
+                        color: Theme.text-muted;
+                        font-size: 10.5px * Theme.ui-scale;
+                        font-weight: 700;
+                    }
+
+                    Rectangle {
+                        background: Theme.bg-card;
+                        border-radius: 12px;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 12px;
+
+                            HorizontalLayout {
+                                alignment: space-between;
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    Text {
+                                        text: I18n.qs-start-configure-title;
+                                        color: Theme.text-primary;
+                                        font-size: 12.5px * Theme.ui-scale;
+                                        font-weight: 600;
+                                    }
+                                    Text {
+                                        text: I18n.qs-start-configure-desc;
+                                        color: Theme.text-secondary;
+                                        font-size: 10.5px * Theme.ui-scale;
+                                    }
+                                }
+                                ToggleSwitch {
+                                    checked <=> root.start-on-configure;
+                                    toggled(v) => { root.start-tab-pref-changed(v); }
+                                }
+                            }
+
+                            Rectangle { height: 1px; background: Theme.divider; }
+
+                            HorizontalLayout {
+                                alignment: space-between;
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    Text {
+                                        text: I18n.qs-guide-default-title;
+                                        color: Theme.text-primary;
+                                        font-size: 12.5px * Theme.ui-scale;
+                                        font-weight: 600;
+                                    }
+                                    Text {
+                                        text: I18n.qs-guide-default-desc;
+                                        color: Theme.text-secondary;
+                                        font-size: 10.5px * Theme.ui-scale;
+                                    }
+                                }
+                                ToggleSwitch {
+                                    checked <=> root.show-guide-default;
+                                    toggled(v) => { root.guide-default-changed(v); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle { vertical-stretch: 1; }
+
+                // Rodapé de ações
+                HorizontalLayout {
+                    spacing: 10px;
+                    AppButton {
+                        width: 165px;
+                        height: 38px;
+                        label: I18n.qs-btn-reset;
+                        clicked => { root.reset-ui-prefs(); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    AppButton {
+                        width: 195px;
+                        height: 38px;
+                        primary: true;
+                        label: I18n.qs-btn-continue + " →";
+                        clicked => {
+                            root.active-tab = 1;
+                            root.tab-changed(1);
+                        }
+                    }
+                }
+            }
+
+            // ABA 1: CONFIGURAR E EXPORTAR
+            if (root.active-tab == 1) : VerticalLayout {
+                padding: 22px;
+                spacing: 14px;
+
+                VerticalLayout {
+                    spacing: 3px;
+                    Text {
+                        text: I18n.cfg-title;
+                        color: Theme.text-primary;
+                        font-size: 20px * Theme.ui-scale;
+                        font-weight: 700;
+                    }
+                    Text {
+                        text: I18n.cfg-subtitle;
+                        color: Theme.text-secondary;
+                        font-size: 12px * Theme.ui-scale;
+                        wrap: word-wrap;
+                    }
+                }
+
+                // Seção Arquivos
+                VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: I18n.cfg-section-files;
+                        color: Theme.text-muted;
+                        font-size: 10.5px * Theme.ui-scale;
+                        font-weight: 700;
+                    }
+
+                    Rectangle {
+                        background: Theme.bg-card;
+                        border-radius: 12px;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 12px;
+
                             VerticalLayout {
                                 spacing: 5px;
                                 Text {
-                                    text: "Vídeo Original";
+                                    text: I18n.cfg-input-label;
                                     color: Theme.text-primary;
-                                    font-size: 12px;
+                                    font-size: 12px * Theme.ui-scale;
                                     font-weight: 600;
                                 }
                                 HorizontalLayout {
                                     spacing: 10px;
                                     Rectangle {
                                         horizontal-stretch: 1;
-                                        height: 32px;
+                                        height: 34px;
                                         border-radius: 8px;
                                         background: Theme.bg-control;
                                         border-width: 1px;
@@ -168,35 +585,34 @@ export component AppWindow inherits Window {
                                             height: parent.height;
                                             text <=> root.input-path;
                                             color: Theme.text-primary;
-                                            font-size: 12px;
+                                            font-size: 12px * Theme.ui-scale;
                                             single-line: true;
                                             vertical-alignment: center;
                                         }
                                     }
-                                    MacButton {
-                                        width: 118px;
-                                        height: 32px;
-                                        label: "Escolher...";
+                                    AppButton {
+                                        width: 128px;
+                                        height: 34px;
+                                        label: I18n.cfg-input-btn;
                                         is-enabled: !root.is-exporting;
                                         clicked => { root.browse-input(); }
                                     }
                                 }
                             }
 
-                            // Onde Salvar
                             VerticalLayout {
                                 spacing: 5px;
                                 Text {
-                                    text: "Onde Salvar";
+                                    text: I18n.cfg-output-label;
                                     color: Theme.text-primary;
-                                    font-size: 12px;
+                                    font-size: 12px * Theme.ui-scale;
                                     font-weight: 600;
                                 }
                                 HorizontalLayout {
                                     spacing: 10px;
                                     Rectangle {
                                         horizontal-stretch: 1;
-                                        height: 32px;
+                                        height: 34px;
                                         border-radius: 8px;
                                         background: Theme.bg-control;
                                         border-width: 1px;
@@ -209,15 +625,15 @@ export component AppWindow inherits Window {
                                             height: parent.height;
                                             text <=> root.output-path;
                                             color: Theme.text-primary;
-                                            font-size: 12px;
+                                            font-size: 12px * Theme.ui-scale;
                                             single-line: true;
                                             vertical-alignment: center;
                                         }
                                     }
-                                    MacButton {
-                                        width: 118px;
-                                        height: 32px;
-                                        label: "Salvar como...";
+                                    AppButton {
+                                        width: 128px;
+                                        height: 34px;
+                                        label: I18n.cfg-output-btn;
                                         is-enabled: !root.is-exporting;
                                         clicked => { root.browse-output(); }
                                     }
@@ -227,13 +643,13 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                // Seção Ajustes de Câmera e Exportação
+                // Seção Ajustes de Câmera
                 VerticalLayout {
-                    spacing: 5px;
+                    spacing: 6px;
                     Text {
-                        text: "AJUSTES DE CÂMERA E EXPORTAÇÃO";
-                        color: Theme.text-secondary;
-                        font-size: 11px;
+                        text: I18n.cfg-section-camera;
+                        color: Theme.text-muted;
+                        font-size: 10.5px * Theme.ui-scale;
                         font-weight: 700;
                     }
 
@@ -254,13 +670,13 @@ export component AppWindow inherits Window {
                                     horizontal-stretch: 2;
                                     spacing: 5px;
                                     Text {
-                                        text: "Estilo de Movimento";
+                                        text: I18n.cfg-style-label;
                                         color: Theme.text-primary;
-                                        font-size: 12px;
+                                        font-size: 12px * Theme.ui-scale;
                                     }
-                                    MacSegmentedControl {
-                                        option-a: "Corte Seco";
-                                        option-b: "Suave";
+                                    SegmentedControl {
+                                        option-a: I18n.cfg-style-punch;
+                                        option-b: I18n.cfg-style-smooth;
                                         selected-index <=> root.zoom-mode;
                                         changed(_) => { root.params-changed(); }
                                     }
@@ -270,11 +686,11 @@ export component AppWindow inherits Window {
                                     horizontal-stretch: 1;
                                     spacing: 5px;
                                     Text {
-                                        text: "Zoom";
+                                        text: I18n.cfg-zoom-label;
                                         color: Theme.text-primary;
-                                        font-size: 12px;
+                                        font-size: 12px * Theme.ui-scale;
                                     }
-                                    MacStepper {
+                                    ValueStepper {
                                         value-text: root.zoom-scale-text;
                                         decrement => { root.zoom-step(-1); }
                                         increment => { root.zoom-step(1); }
@@ -285,11 +701,11 @@ export component AppWindow inherits Window {
                                     horizontal-stretch: 1;
                                     spacing: 5px;
                                     Text {
-                                        text: "Intervalo";
+                                        text: I18n.cfg-interval-label;
                                         color: Theme.text-primary;
-                                        font-size: 12px;
+                                        font-size: 12px * Theme.ui-scale;
                                     }
-                                    MacStepper {
+                                    ValueStepper {
                                         value-text: root.interval-text;
                                         decrement => { root.interval-step(-1); }
                                         increment => { root.interval-step(1); }
@@ -302,12 +718,12 @@ export component AppWindow inherits Window {
                             HorizontalLayout {
                                 alignment: space-between;
                                 Text {
-                                    text: "Centralizar no rosto automaticamente (Face Lock)";
+                                    text: I18n.cfg-facelock-label;
                                     color: Theme.text-primary;
-                                    font-size: 12px;
+                                    font-size: 12px * Theme.ui-scale;
                                     vertical-alignment: center;
                                 }
-                                MacToggle {
+                                ToggleSwitch {
                                     checked <=> root.face-lock;
                                     toggled(_) => { root.params-changed(); }
                                 }
@@ -320,17 +736,17 @@ export component AppWindow inherits Window {
                                 VerticalLayout {
                                     spacing: 2px;
                                     Text {
-                                        text: "Exportar vídeo completo";
+                                        text: I18n.cfg-fullvideo-label;
                                         color: Theme.text-primary;
-                                        font-size: 12px;
+                                        font-size: 12px * Theme.ui-scale;
                                     }
                                     Text {
-                                        text: "Ativado: duração inteira • Desativado: apenas 30s";
+                                        text: I18n.cfg-fullvideo-desc;
                                         color: Theme.text-secondary;
-                                        font-size: 11px;
+                                        font-size: 10.5px * Theme.ui-scale;
                                     }
                                 }
-                                MacToggle {
+                                ToggleSwitch {
                                     checked <=> root.full-video;
                                 }
                             }
@@ -338,63 +754,78 @@ export component AppWindow inherits Window {
                     }
                 }
 
+                Rectangle { vertical-stretch: 1; }
+
                 // Progresso e botões
                 VerticalLayout {
                     spacing: 8px;
-
                     HorizontalLayout {
                         alignment: space-between;
                         Text {
                             text: root.status-text;
                             color: root.status-error ? Theme.red : Theme.text-secondary;
-                            font-size: 12px;
+                            font-size: 12px * Theme.ui-scale;
+                            overflow: elide;
                         }
                         Text {
                             text: root.progress-text;
                             color: Theme.text-secondary;
-                            font-size: 12px;
+                            font-size: 12px * Theme.ui-scale;
                             font-weight: 700;
                         }
                     }
-
-                    MacProgressBar {
-                        progress: root.progress;
-                    }
+                    AppProgressBar { progress: root.progress; }
                 }
 
                 HorizontalLayout {
                     spacing: 12px;
-                    MacButton {
+                    AppButton {
                         width: 185px;
                         height: 40px;
-                        label: "Pré-visualizar (30s)";
+                        label: I18n.cfg-btn-preview;
                         is-enabled: !root.is-exporting;
                         clicked => {
-                            root.active-tab = 1;
-                            root.tab-changed(1);
+                            root.active-tab = 2;
+                            root.tab-changed(2);
                         }
                     }
-                    MacButton {
+                    AppButton {
                         horizontal-stretch: 1;
                         height: 40px;
                         primary: true;
                         label: root.is-exporting
-                            ? "Processando..."
-                            : (root.full-video ? "Exportar Vídeo Completo" : "Exportar Trecho (30s)");
+                            ? I18n.cfg-btn-exporting
+                            : (root.full-video ? I18n.cfg-btn-export-full : I18n.cfg-btn-export-clip);
                         is-enabled: !root.is-exporting;
                         clicked => { root.start-export(); }
                     }
                 }
             }
 
-            // ABA 1: PRÉ-VISUALIZAÇÃO
-            if (root.active-tab == 1) : VerticalLayout {
-                padding: 20px;
+            // ABA 2: PRÉ-VISUALIZAÇÃO
+            if (root.active-tab == 2) : VerticalLayout {
+                padding: 22px;
                 spacing: 12px;
+
+                VerticalLayout {
+                    spacing: 3px;
+                    Text {
+                        text: I18n.prv-title;
+                        color: Theme.text-primary;
+                        font-size: 20px * Theme.ui-scale;
+                        font-weight: 700;
+                    }
+                    Text {
+                        text: I18n.prv-subtitle;
+                        color: Theme.text-secondary;
+                        font-size: 12px * Theme.ui-scale;
+                    }
+                }
 
                 // Viewport 16:9
                 Rectangle {
-                    height: 332px;
+                    vertical-stretch: 1;
+                    min-height: 240px;
                     border-radius: 12px;
                     background: Theme.bg-viewport;
                     border-width: 1px;
@@ -410,38 +841,40 @@ export component AppWindow inherits Window {
 
                     if (!root.has-preview-image) : Text {
                         text: root.preview-placeholder;
-                        color: Theme.text-secondary;
-                        font-size: 13px;
+                        color: #98A2B3;
+                        font-size: 12.5px * Theme.ui-scale;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                         wrap: word-wrap;
                     }
                 }
 
-                // Barra de metadados
+                // Metadados e guia de corte
                 HorizontalLayout {
                     alignment: space-between;
 
                     HorizontalLayout {
-                        spacing: 10px;
+                        spacing: 8px;
                         Text {
                             text: root.timecode-text;
                             color: Theme.text-primary;
-                            font-size: 12px;
+                            font-size: 12px * Theme.ui-scale;
                             font-weight: 700;
                             vertical-alignment: center;
                         }
                         Rectangle {
                             background: Theme.bg-card;
                             border-radius: 6px;
-                            height: 22px;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            height: 24px;
                             HorizontalLayout {
                                 padding-left: 8px;
                                 padding-right: 8px;
                                 Text {
                                     text: root.zoom-badge-text;
                                     color: root.zoom-badge-active ? Theme.green : Theme.accent;
-                                    font-size: 11px;
+                                    font-size: 11px * Theme.ui-scale;
                                     font-weight: 700;
                                     vertical-alignment: center;
                                 }
@@ -450,14 +883,16 @@ export component AppWindow inherits Window {
                         Rectangle {
                             background: Theme.bg-card;
                             border-radius: 6px;
-                            height: 22px;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            height: 24px;
                             HorizontalLayout {
                                 padding-left: 8px;
                                 padding-right: 8px;
                                 Text {
                                     text: root.clip-badge-text;
                                     color: Theme.text-secondary;
-                                    font-size: 11px;
+                                    font-size: 11px * Theme.ui-scale;
                                     vertical-alignment: center;
                                 }
                             }
@@ -467,19 +902,19 @@ export component AppWindow inherits Window {
                     HorizontalLayout {
                         spacing: 8px;
                         Text {
-                            text: "Guia de Corte";
+                            text: I18n.prv-guide-label;
                             color: Theme.text-secondary;
-                            font-size: 12px;
+                            font-size: 12px * Theme.ui-scale;
                             vertical-alignment: center;
                         }
-                        MacToggle {
+                        ToggleSwitch {
                             checked <=> root.show-guide;
                             toggled(val) => { root.guide-toggled(val); }
                         }
                     }
                 }
 
-                // Card da timeline e controles
+                // Timeline e controles de reprodução
                 Rectangle {
                     background: Theme.bg-card;
                     border-radius: 12px;
@@ -490,7 +925,7 @@ export component AppWindow inherits Window {
                         padding: 12px;
                         spacing: 10px;
 
-                        MacTimeline {
+                        CutTimeline {
                             progress: root.timeline-progress;
                             markers: root.timeline-markers;
                             seek(p) => { root.preview-seek(p); }
@@ -498,33 +933,33 @@ export component AppWindow inherits Window {
 
                         HorizontalLayout {
                             spacing: 8px;
-                            MacButton {
-                                width: 92px;
-                                height: 32px;
-                                label: "|< Corte";
+                            AppButton {
+                                width: 96px;
+                                height: 34px;
+                                label: I18n.prv-btn-prev;
                                 is-enabled: !root.is-analyzing;
                                 clicked => { root.preview-prev-cut(); }
                             }
-                            MacButton {
+                            AppButton {
                                 width: 132px;
-                                height: 32px;
+                                height: 34px;
                                 primary: true;
-                                label: root.is-playing ? "❚❚ Pausar" : "▶ Reproduzir";
+                                label: root.is-playing ? I18n.prv-btn-pause : I18n.prv-btn-play;
                                 is-enabled: !root.is-analyzing && root.has-preview-image;
                                 clicked => { root.preview-toggle-play(); }
                             }
-                            MacButton {
-                                width: 92px;
-                                height: 32px;
-                                label: "Corte >|";
+                            AppButton {
+                                width: 96px;
+                                height: 34px;
+                                label: I18n.prv-btn-next;
                                 is-enabled: !root.is-analyzing;
                                 clicked => { root.preview-next-cut(); }
                             }
                             Rectangle { horizontal-stretch: 1; }
-                            MacButton {
-                                width: 116px;
-                                height: 32px;
-                                label: "↻ Recalcular";
+                            AppButton {
+                                width: 118px;
+                                height: 34px;
+                                label: I18n.prv-btn-recalc;
                                 is-enabled: !root.is-analyzing;
                                 clicked => { root.preview-recalculate(); }
                             }
@@ -535,7 +970,8 @@ export component AppWindow inherits Window {
                 Text {
                     text: root.preview-hint;
                     color: Theme.text-secondary;
-                    font-size: 11px;
+                    font-size: 11px * Theme.ui-scale;
+                    overflow: elide;
                 }
             }
         }

@@ -1,7 +1,10 @@
+mod config;
 mod core;
+mod i18n;
 
 slint::include_modules!();
 
+use config::{scale_from_index, UiConfig};
 use core::analyzer::{detect_speech_transitions, get_video_metadata};
 use core::preview_engine::{
     build_proxy_cache, fit_dimensions_even, PreviewData, PREVIEW_LIMIT_SECS, PREVIEW_MAX_FPS,
@@ -9,6 +12,7 @@ use core::preview_engine::{
 };
 use core::renderer::render_zoomed_video;
 use core::zoom_engine::{build_zoom_keyframes, ZoomMode};
+use i18n::Lang;
 use slint::{
     ComponentHandle, Image, ModelRc, Rgb8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel,
 };
@@ -20,12 +24,24 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-thread_local! {
-    static UI_STATE: RefCell<std::rc::Weak<RefCell<AppState>>> =
-        RefCell::new(std::rc::Weak::new());
+#[derive(Debug, Clone)]
+enum StatusKind {
+    SelectVideo,
+    VideoLoaded,
+    InvalidInput,
+    InvalidOutput,
+    SamePath,
+    AnalyzingAudio,
+    TrackingFace,
+    Rendering,
+    Finalizing,
+    Done,
+    Error(String),
 }
 
 struct AppState {
+    ui_config: UiConfig,
+    status_kind: StatusKind,
     zoom_scale: f64,
     min_interval: f64,
     preview_data: Option<PreviewData>,
@@ -37,9 +53,16 @@ struct AppState {
     timer: Timer,
 }
 
-impl Default for AppState {
-    fn default() -> Self {
+thread_local! {
+    static UI_STATE: RefCell<std::rc::Weak<RefCell<AppState>>> =
+        RefCell::new(std::rc::Weak::new());
+}
+
+impl AppState {
+    fn new(ui_config: UiConfig) -> Self {
         Self {
+            ui_config,
+            status_kind: StatusKind::SelectVideo,
             zoom_scale: 1.22,
             min_interval: 3.5,
             preview_data: None,
@@ -51,6 +74,10 @@ impl Default for AppState {
             timer: Timer::default(),
         }
     }
+
+    fn lang(&self) -> Lang {
+        Lang::from_index(self.ui_config.lang)
+    }
 }
 
 fn format_time(sec: f64) -> String {
@@ -60,10 +87,72 @@ fn format_time(sec: f64) -> String {
     format!("{mins:02}:{rem:04.1}")
 }
 
+fn apply_status(ui: &AppWindow, state: &AppState) {
+    let lang = state.lang();
+    let (text, is_err) = match &state.status_kind {
+        StatusKind::SelectVideo => (lang.status_select_video().to_string(), false),
+        StatusKind::VideoLoaded => (lang.status_video_loaded().to_string(), false),
+        StatusKind::InvalidInput => (lang.status_invalid_input().to_string(), true),
+        StatusKind::InvalidOutput => (lang.status_invalid_output().to_string(), true),
+        StatusKind::SamePath => (lang.status_same_path().to_string(), true),
+        StatusKind::AnalyzingAudio => (lang.status_analyzing_audio().to_string(), false),
+        StatusKind::TrackingFace => (lang.status_tracking_face().to_string(), false),
+        StatusKind::Rendering => (lang.status_rendering().to_string(), false),
+        StatusKind::Finalizing => (lang.status_finalizing().to_string(), false),
+        StatusKind::Done => (lang.status_done().to_string(), false),
+        StatusKind::Error(err) => (lang.status_error(err), true),
+    };
+    ui.set_status_error(is_err);
+    ui.set_status_text(text.into());
+}
+
+fn apply_ui_config(ui: &AppWindow, cfg: &UiConfig) {
+    ui.global::<I18n>().set_lang(cfg.lang);
+    let theme = ui.global::<Theme>();
+    theme.set_dark_mode(cfg.dark_mode);
+    theme.set_accent_index(cfg.accent_index);
+    theme.set_ui_scale(scale_from_index(cfg.ui_scale_index));
+    ui.set_ui_scale_index(cfg.ui_scale_index);
+    ui.set_start_on_configure(cfg.start_on_configure);
+    ui.set_show_guide_default(cfg.show_guide_default);
+}
+
+fn refresh_localized_preview_labels(ui: &AppWindow, state: &AppState) {
+    let lang = state.lang();
+    if let Some(data) = state.preview_data.as_ref() {
+        if data.full_duration > data.preview_duration + 0.1 {
+            ui.set_clip_badge_text(
+                lang.badge_clip_partial(&format_time(data.full_duration))
+                    .into(),
+            );
+        } else {
+            ui.set_clip_badge_text(lang.badge_clip_full().into());
+        }
+        let missing = ui.get_face_lock() && !data.has_face_model;
+        ui.set_preview_hint(
+            lang.preview_hint_ready(
+                data.transitions.len(),
+                data.preview_duration,
+                data.proxy_w,
+                data.proxy_h,
+                missing,
+            )
+            .into(),
+        );
+        render_current_preview_frame(ui, state);
+    } else {
+        ui.set_preview_placeholder(lang.preview_no_video().into());
+        ui.set_zoom_badge_text(lang.badge_wide().into());
+        ui.set_clip_badge_text("30s".into());
+        ui.set_preview_hint(lang.preview_hint_default().into());
+    }
+}
+
 fn render_current_preview_frame(ui: &AppWindow, state: &AppState) {
     let Some(data) = state.preview_data.as_ref() else {
         return;
     };
+    let lang = state.lang();
     let show_guide = ui.get_show_guide();
     let Some((rgb, pw, ph, scale)) = data.render_frame(state.current_time, show_guide) else {
         return;
@@ -88,10 +177,10 @@ fn render_current_preview_frame(ui: &AppWindow, state: &AppState) {
     ui.set_timeline_progress(ratio);
 
     if scale > 1.001 {
-        ui.set_zoom_badge_text(format!("{scale:.2}x • Zoom Ativo").into());
+        ui.set_zoom_badge_text(lang.badge_zoom_active(scale).into());
         ui.set_zoom_badge_active(true);
     } else {
-        ui.set_zoom_badge_text("1.00x • Plano Aberto".into());
+        ui.set_zoom_badge_text(lang.badge_wide().into());
         ui.set_zoom_badge_active(false);
     }
 }
@@ -114,13 +203,11 @@ fn trigger_preview_refresh(
         stop_playback(ui, &mut st);
         st.preview_data = None;
         ui.set_has_preview_image(false);
-        ui.set_preview_placeholder(
-            "Nenhum vídeo selecionado. Escolha um arquivo na aba Configurar.".into(),
-        );
+        ui.set_preview_placeholder(st.lang().preview_no_video().into());
         return;
     }
 
-    let (need_work, reuse_proxy, zoom_scale, min_interval) = {
+    let (need_work, reuse_proxy, zoom_scale, min_interval, lang) = {
         let mut st = state_rc.borrow_mut();
         let video_changed = st
             .preview_data
@@ -147,7 +234,7 @@ fn trigger_preview_refresh(
             None
         };
 
-        (need, cached_proxy, st.zoom_scale, st.min_interval)
+        (need, cached_proxy, st.zoom_scale, st.min_interval, st.lang())
     };
 
     if !need_work {
@@ -176,9 +263,9 @@ fn trigger_preview_refresh(
     ui.set_has_preview_image(false);
     ui.set_preview_placeholder(
         if reuse_proxy.is_none() {
-            "Preparando cache rápido de 30s e analisando cortes..."
+            lang.preview_building_cache()
         } else {
-            "Recalculando pontos de zoom..."
+            lang.preview_recalculating()
         }
         .into(),
     );
@@ -192,17 +279,16 @@ fn trigger_preview_refresh(
             let preview_duration = meta.duration.min(PREVIEW_LIMIT_SECS);
             let effective_fps = meta.fps.min(PREVIEW_MAX_FPS).max(1.0);
 
-            let (proxy_frames, proxy_w, proxy_h, eff_fps) = if let Some((frames, w, h, fps)) =
-                reuse_proxy
-            {
-                (frames, w, h, fps)
-            } else {
-                let (pw, ph) =
-                    fit_dimensions_even(meta.width, meta.height, PREVIEW_MAX_W, PREVIEW_MAX_H);
-                let frames =
-                    build_proxy_cache(&input_path, pw, ph, effective_fps, preview_duration)?;
-                (frames, pw, ph, effective_fps)
-            };
+            let (proxy_frames, proxy_w, proxy_h, eff_fps) =
+                if let Some((frames, w, h, fps)) = reuse_proxy {
+                    (frames, w, h, fps)
+                } else {
+                    let (pw, ph) =
+                        fit_dimensions_even(meta.width, meta.height, PREVIEW_MAX_W, PREVIEW_MAX_H);
+                    let frames =
+                        build_proxy_cache(&input_path, pw, ph, effective_fps, preview_duration)?;
+                    (frames, pw, ph, effective_fps)
+                };
 
             let transitions = detect_speech_transitions(
                 &input_path,
@@ -258,37 +344,16 @@ fn trigger_preview_refresh(
                         .collect();
                     ui.set_timeline_markers(ModelRc::new(VecModel::from(markers)));
 
-                    let count = data.transitions.len();
-                    if data.full_duration > data.preview_duration + 0.1 {
-                        ui.set_clip_badge_text(
-                            format!("Prévia 30s de {}", format_time(data.full_duration)).into(),
-                        );
-                    } else {
-                        ui.set_clip_badge_text("Vídeo completo".into());
-                    }
-
-                    let model_note = if ui.get_face_lock() && !data.has_face_model {
-                        " • Modelo facial ausente (usando centro superior)"
-                    } else {
-                        ""
-                    };
-                    ui.set_preview_hint(
-                        format!(
-                            "{count} cortes em {:.1}s (cache em RAM: {}x{}){model_note}",
-                            data.preview_duration, data.proxy_w, data.proxy_h
-                        )
-                        .into(),
-                    );
-
                     let mut st = state_rc.borrow_mut();
                     st.needs_reanalysis = false;
                     st.current_time = st.current_time.min(data.preview_duration);
                     st.preview_data = Some(data);
-                    render_current_preview_frame(&ui, &st);
+                    refresh_localized_preview_labels(&ui, &st);
                 }
                 Err(err) => {
+                    let lang = state_rc.borrow().lang();
                     ui.set_has_preview_image(false);
-                    ui.set_preview_placeholder(format!("Erro ao gerar prévia:\n{err}").into());
+                    ui.set_preview_placeholder(lang.preview_error(&err).into());
                 }
             }
         });
@@ -297,24 +362,138 @@ fn trigger_preview_refresh(
 
 fn main() -> Result<(), slint::PlatformError> {
     let ui = AppWindow::new()?;
-    let state = Rc::new(RefCell::new(AppState::default()));
+    let loaded_cfg = UiConfig::load();
+    let initial_tab = if loaded_cfg.start_on_configure { 1 } else { 0 };
+    let initial_guide = loaded_cfg.show_guide_default;
+
+    let state = Rc::new(RefCell::new(AppState::new(loaded_cfg)));
     UI_STATE.with(|slot| *slot.borrow_mut() = Rc::downgrade(&state));
+
+    {
+        let st = state.borrow();
+        apply_ui_config(&ui, &st.ui_config);
+        ui.set_show_guide(initial_guide);
+        ui.set_active_tab(initial_tab);
+        apply_status(&ui, &st);
+        refresh_localized_preview_labels(&ui, &st);
+    }
+
     let export_busy = Arc::new(AtomicBool::new(false));
     let preview_busy = Arc::new(AtomicBool::new(false));
 
-    // Alternar abas
+    // Troca de abas (0 = Início Rápido, 1 = Configurar, 2 = Pré-visualização)
     {
         let weak_ui = ui.as_weak();
         let st_rc = Rc::clone(&state);
         let p_busy = Arc::clone(&preview_busy);
         ui.on_tab_changed(move |idx| {
             let Some(ui) = weak_ui.upgrade() else { return };
-            if idx == 0 {
+            if idx != 2 {
                 let mut st = st_rc.borrow_mut();
                 stop_playback(&ui, &mut st);
             } else {
                 trigger_preview_refresh(&ui, &st_rc, &p_busy, false);
             }
+        });
+    }
+
+    // Preferência: idioma
+    {
+        let weak_ui = ui.as_weak();
+        let st_rc = Rc::clone(&state);
+        ui.on_language_selected(move |idx| {
+            let Some(ui) = weak_ui.upgrade() else { return };
+            let st = {
+                let mut s = st_rc.borrow_mut();
+                s.ui_config.lang = idx.clamp(0, 2);
+                s.ui_config.save();
+                s
+            };
+            ui.global::<I18n>().set_lang(st.ui_config.lang);
+            apply_status(&ui, &st);
+            refresh_localized_preview_labels(&ui, &st);
+        });
+    }
+
+    // Preferência: tema claro/escuro
+    {
+        let st_rc = Rc::clone(&state);
+        ui.on_theme_changed(move |dark| {
+            let mut st = st_rc.borrow_mut();
+            st.ui_config.dark_mode = dark;
+            st.ui_config.save();
+        });
+    }
+
+    // Preferência: cor de destaque
+    {
+        let st_rc = Rc::clone(&state);
+        ui.on_accent_changed(move |idx| {
+            let mut st = st_rc.borrow_mut();
+            st.ui_config.accent_index = idx.clamp(0, 3);
+            st.ui_config.save();
+        });
+    }
+
+    // Preferência: escala da interface
+    {
+        let weak_ui = ui.as_weak();
+        let st_rc = Rc::clone(&state);
+        ui.on_scale_changed(move |idx| {
+            let Some(ui) = weak_ui.upgrade() else { return };
+            let clamped = idx.clamp(0, 3);
+            {
+                let mut st = st_rc.borrow_mut();
+                st.ui_config.ui_scale_index = clamped;
+                st.ui_config.save();
+            }
+            ui.global::<Theme>().set_ui_scale(scale_from_index(clamped));
+        });
+    }
+
+    // Preferência: abrir direto em Configurar
+    {
+        let st_rc = Rc::clone(&state);
+        ui.on_start_tab_pref_changed(move |val| {
+            let mut st = st_rc.borrow_mut();
+            st.ui_config.start_on_configure = val;
+            st.ui_config.save();
+        });
+    }
+
+    // Preferência: guia de corte ativada por padrão
+    {
+        let weak_ui = ui.as_weak();
+        let st_rc = Rc::clone(&state);
+        ui.on_guide_default_changed(move |val| {
+            let Some(ui) = weak_ui.upgrade() else { return };
+            {
+                let mut st = st_rc.borrow_mut();
+                st.ui_config.show_guide_default = val;
+                st.ui_config.save();
+            }
+            ui.set_show_guide(val);
+            let st = st_rc.borrow();
+            render_current_preview_frame(&ui, &st);
+        });
+    }
+
+    // Restaurar padrões da interface
+    {
+        let weak_ui = ui.as_weak();
+        let st_rc = Rc::clone(&state);
+        ui.on_reset_ui_prefs(move || {
+            let Some(ui) = weak_ui.upgrade() else { return };
+            let st = {
+                let mut s = st_rc.borrow_mut();
+                s.ui_config = UiConfig::default();
+                s.ui_config.save();
+                s
+            };
+            apply_ui_config(&ui, &st.ui_config);
+            ui.set_show_guide(st.ui_config.show_guide_default);
+            apply_status(&ui, &st);
+            refresh_localized_preview_labels(&ui, &st);
         });
     }
 
@@ -324,9 +503,10 @@ fn main() -> Result<(), slint::PlatformError> {
         let st_rc = Rc::clone(&state);
         ui.on_browse_input(move || {
             let Some(ui) = weak_ui.upgrade() else { return };
+            let lang = st_rc.borrow().lang();
             if let Some(path) = rfd::FileDialog::new()
-                .set_title("Selecione o vídeo original")
-                .add_filter("Arquivos de Vídeo", &["mp4", "mov", "mkv", "avi", "webm"])
+                .set_title(lang.dialog_pick_video())
+                .add_filter(lang.filter_videos(), &["mp4", "mov", "mkv", "avi", "webm"])
                 .pick_file()
             {
                 let stem = path
@@ -337,11 +517,11 @@ fn main() -> Result<(), slint::PlatformError> {
 
                 ui.set_input_path(path.to_string_lossy().to_string().into());
                 ui.set_output_path(out_path.to_string_lossy().to_string().into());
-                ui.set_status_error(false);
-                ui.set_status_text(
-                    "Vídeo carregado. Abra a prévia de 30s ou exporte.".into(),
-                );
-                state_mark_dirty(&st_rc);
+
+                let mut st = st_rc.borrow_mut();
+                st.status_kind = StatusKind::VideoLoaded;
+                st.needs_reanalysis = true;
+                apply_status(&ui, &st);
             }
         });
     }
@@ -349,12 +529,14 @@ fn main() -> Result<(), slint::PlatformError> {
     // Escolher onde salvar
     {
         let weak_ui = ui.as_weak();
+        let st_rc = Rc::clone(&state);
         ui.on_browse_output(move || {
             let Some(ui) = weak_ui.upgrade() else { return };
+            let lang = st_rc.borrow().lang();
             let current = ui.get_output_path().to_string();
             let mut dialog = rfd::FileDialog::new()
-                .set_title("Escolha onde salvar o vídeo final")
-                .add_filter("Vídeo MP4", &["mp4"]);
+                .set_title(lang.dialog_save_video())
+                .add_filter(lang.filter_mp4(), &["mp4"]);
 
             if !current.trim().is_empty() {
                 let p = Path::new(current.trim());
@@ -409,11 +591,11 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let st_rc = Rc::clone(&state);
         ui.on_params_changed(move || {
-            state_mark_dirty(&st_rc);
+            st_rc.borrow_mut().needs_reanalysis = true;
         });
     }
 
-    // Guia de Corte
+    // Guia de Corte ao vivo na pré-visualização
     {
         let weak_ui = ui.as_weak();
         let st_rc = Rc::clone(&state);
@@ -442,7 +624,7 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
-    // Pular para corte anterior
+    // Corte anterior
     {
         let weak_ui = ui.as_weak();
         let st_rc = Rc::clone(&state);
@@ -467,7 +649,7 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
-    // Pular para próximo corte
+    // Próximo corte
     {
         let weak_ui = ui.as_weak();
         let st_rc = Rc::clone(&state);
@@ -569,13 +751,15 @@ fn main() -> Result<(), slint::PlatformError> {
             let mut output_path = ui.get_output_path().to_string().trim().to_string();
 
             if input_path.is_empty() || !Path::new(&input_path).is_file() {
-                ui.set_status_error(true);
-                ui.set_status_text("Selecione um vídeo original válido.".into());
+                let mut st = st_rc.borrow_mut();
+                st.status_kind = StatusKind::InvalidInput;
+                apply_status(&ui, &st);
                 return;
             }
             if output_path.is_empty() {
-                ui.set_status_error(true);
-                ui.set_status_text("Defina onde salvar o vídeo final.".into());
+                let mut st = st_rc.borrow_mut();
+                st.status_kind = StatusKind::InvalidOutput;
+                apply_status(&ui, &st);
                 return;
             }
             if !output_path.to_lowercase().ends_with(".mp4") {
@@ -588,10 +772,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 Path::new(&output_path).canonicalize(),
             ) {
                 if in_can == out_can {
-                    ui.set_status_error(true);
-                    ui.set_status_text(
-                        "O arquivo de destino não pode sobrescrever o vídeo original.".into(),
-                    );
+                    let mut st = st_rc.borrow_mut();
+                    st.status_kind = StatusKind::SamePath;
+                    apply_status(&ui, &st);
                     return;
                 }
             }
@@ -601,7 +784,9 @@ fn main() -> Result<(), slint::PlatformError> {
             }
 
             let (zoom_scale, min_interval) = {
-                let st = st_rc.borrow();
+                let mut st = st_rc.borrow_mut();
+                st.status_kind = StatusKind::AnalyzingAudio;
+                apply_status(&ui, &st);
                 (st.zoom_scale, st.min_interval)
             };
             let mode = if ui.get_zoom_mode() == 1 {
@@ -613,10 +798,8 @@ fn main() -> Result<(), slint::PlatformError> {
             let full_video = ui.get_full_video();
 
             ui.set_is_exporting(true);
-            ui.set_status_error(false);
             ui.set_progress(0.0);
             ui.set_progress_text("0%".into());
-            ui.set_status_text("Analisando pausas na fala...".into());
 
             let weak_cb = ui.as_weak();
             let busy_flag = Arc::clone(&e_busy);
@@ -645,10 +828,15 @@ fn main() -> Result<(), slint::PlatformError> {
 
                     let weak_msg = weak_cb.clone();
                     let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(ui) = weak_msg.upgrade() {
+                        if let (Some(ui), Some(state_rc)) = (
+                            weak_msg.upgrade(),
+                            UI_STATE.with(|slot| slot.borrow().upgrade()),
+                        ) {
+                            let mut st = state_rc.borrow_mut();
+                            st.status_kind = StatusKind::TrackingFace;
+                            apply_status(&ui, &st);
                             ui.set_progress(0.05);
                             ui.set_progress_text("5%".into());
-                            ui.set_status_text("Rastreando rosto e calculando cortes...".into());
                         }
                     });
 
@@ -672,17 +860,19 @@ fn main() -> Result<(), slint::PlatformError> {
                         |pct| {
                             let weak_p = weak_cb.clone();
                             let _ = slint::invoke_from_event_loop(move || {
-                                if let Some(ui) = weak_p.upgrade() {
+                                if let (Some(ui), Some(state_rc)) = (
+                                    weak_p.upgrade(),
+                                    UI_STATE.with(|slot| slot.borrow().upgrade()),
+                                ) {
+                                    let mut st = state_rc.borrow_mut();
+                                    st.status_kind = if (97..100).contains(&pct) {
+                                        StatusKind::Finalizing
+                                    } else {
+                                        StatusKind::Rendering
+                                    };
+                                    apply_status(&ui, &st);
                                     ui.set_progress(pct as f32 / 100.0);
                                     ui.set_progress_text(format!("{pct}%").into());
-                                    ui.set_status_text(
-                                        if (97..100).contains(&pct) {
-                                            "Finalizando áudio e compressão H.264..."
-                                        } else {
-                                            "Renderizando vídeo com zoom..."
-                                        }
-                                        .into(),
-                                    );
                                 }
                             });
                         },
@@ -692,28 +882,29 @@ fn main() -> Result<(), slint::PlatformError> {
                 busy_flag.store(false, Ordering::SeqCst);
 
                 let _ = slint::invoke_from_event_loop(move || {
-                    let Some(ui) = weak_cb.upgrade() else { return };
+                    let (Some(ui), Some(state_rc)) = (
+                        weak_cb.upgrade(),
+                        UI_STATE.with(|slot| slot.borrow().upgrade()),
+                    ) else {
+                        return;
+                    };
                     ui.set_is_exporting(false);
+                    let mut st = state_rc.borrow_mut();
                     match res {
                         Ok(()) => {
-                            ui.set_status_error(false);
+                            st.status_kind = StatusKind::Done;
                             ui.set_progress(1.0);
                             ui.set_progress_text("100%".into());
-                            ui.set_status_text("Concluído! Vídeo exportado com sucesso.".into());
                         }
                         Err(err) => {
-                            ui.set_status_error(true);
-                            ui.set_status_text(format!("Erro: {err}").into());
+                            st.status_kind = StatusKind::Error(err);
                         }
                     }
+                    apply_status(&ui, &st);
                 });
             });
         });
     }
 
     ui.run()
-}
-
-fn state_mark_dirty(st_rc: &Rc<RefCell<AppState>>) {
-    st_rc.borrow_mut().needs_reanalysis = true;
 }
